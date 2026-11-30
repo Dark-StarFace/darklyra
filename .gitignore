@@ -9,6 +9,7 @@ venv/
 
 # App local data
 .darklyra_data/
+.gh_token_env
 
 # PyInstaller / release artifacts
 build/
