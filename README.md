@@ -71,6 +71,16 @@ From [Releases](https://github.com/Dark-StarFace/darklyra/releases):
 
 Settings live in `%LOCALAPPDATA%\Darklyra` (kept after uninstall).
 
+### Windows SmartScreen / Defender
+
+Darklyra is **not code-signed** yet, so Windows may show a SmartScreen or Defender warning the first time you open the Setup or `.exe`. That does **not** mean the download is malware.
+
+1. Download **only** from the official [GitHub Releases](https://github.com/Dark-StarFace/darklyra/releases) page.  
+2. If SmartScreen appears: **More info** → **Run anyway**.  
+3. Optional: right-click the file → **Properties** → enable **Unblock** (if shown) → Apply.
+
+We keep the project open source (MIT) so you can inspect the code and build it yourself if you prefer.
+
 ---
 
 ## Develop
