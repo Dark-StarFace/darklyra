@@ -59,7 +59,8 @@ $DefaultJpg = $false
 
 $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Py = Join-Path $ScriptDir "extract_sharp_thumbnails.py"
+$Root = Resolve-Path (Join-Path $ScriptDir "..")
+$Py = Join-Path $Root "extract_sharp_thumbnails.py"
 
 # CLI / drag-drop menang; kalau kosong, pakai CONFIG
 $VideoPath = if ($Video -and $Video.Trim().Length -gt 0) { $Video } else { $DefaultVideo }

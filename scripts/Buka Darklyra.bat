@@ -1,8 +1,8 @@
 @echo off
 title Darklyra
-cd /d "%~dp0"
+cd /d "%~dp0.."
 
-set "EXE=%~dp0dist\Darklyra\Darklyra.exe"
+set "EXE=%cd%\dist\Darklyra\Darklyra.exe"
 
 if exist "%EXE%" (
   start "" "%EXE%"
@@ -13,8 +13,8 @@ echo EXE belum ada, menjalankan via Python...
 python -c "import customtkinter, PIL, cv2" 1>nul 2>nul
 if errorlevel 1 (
   echo Menginstall dependency ^(sekali saja^)...
-  python -m pip install -r "%~dp0requirements.txt"
+  python -m pip install -r "%cd%\requirements.txt"
 )
 
-python "%~dp0darklyra_app.py"
+python "%cd%\darklyra_app.py"
 if errorlevel 1 pause

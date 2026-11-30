@@ -1,9 +1,12 @@
 ﻿# Install Darklyra so it appears like a normal app (pin-able in Start).
 # Copies the built exe folder → %LOCALAPPDATA%\Programs\Darklyra
 # and creates a Start Menu shortcut to the .exe
+#
+# Usage: powershell -ExecutionPolicy Bypass -File .\scripts\install_to_start_menu.ps1
 
 $ErrorActionPreference = "Stop"
-$Root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Root = Resolve-Path (Join-Path $ScriptDir "..")
 $SrcDir = Join-Path $Root "dist\Darklyra"
 $SrcExe = Join-Path $SrcDir "Darklyra.exe"
 
@@ -17,7 +20,6 @@ $DestDir = Join-Path $env:LOCALAPPDATA "Programs\Darklyra"
 Write-Host "Menginstall ke: $DestDir"
 
 New-Item -ItemType Directory -Force -Path $DestDir | Out-Null
-# Mirror whole onedir build (_internal harus ikut)
 robocopy $SrcDir $DestDir /MIR /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
 $rc = $LASTEXITCODE
 if ($rc -ge 8) {
@@ -25,7 +27,6 @@ if ($rc -ge 8) {
     exit 1
 }
 
-# Copy VERSION if present (for About/footer)
 $ver = Join-Path $Root "VERSION"
 if (Test-Path -LiteralPath $ver) {
     Copy-Item -LiteralPath $ver -Destination (Join-Path $DestDir "VERSION") -Force
@@ -41,10 +42,8 @@ $StartMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
 New-Item -ItemType Directory -Force -Path $StartMenu | Out-Null
 $LnkPath = Join-Path $StartMenu "Darklyra.lnk"
 
-# Remove old Darklyra shortcut if present
-$OldLnk = Join-Path $StartMenu "Darklyra.lnk"
-if (Test-Path -LiteralPath $OldLnk) {
-    Remove-Item -LiteralPath $OldLnk -Force
+if (Test-Path -LiteralPath $LnkPath) {
+    Remove-Item -LiteralPath $LnkPath -Force
 }
 
 $Wsh = New-Object -ComObject WScript.Shell

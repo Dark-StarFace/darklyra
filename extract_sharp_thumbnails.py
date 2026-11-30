@@ -50,6 +50,11 @@ W_COLOR = 0.15
 # =============================================================================
 
 ProgressCallback = Callable[[str, int, int, str], None]
+CancelCheck = Callable[[], bool]
+
+
+class ExtractCancelled(Exception):
+    """Raised when the user cancels an in-progress extract."""
 
 
 @dataclass(frozen=True)
@@ -367,6 +372,7 @@ def run_extract(
     min_brightness: float = DEFAULT_MIN_BRIGHTNESS,
     face_boost: float = DEFAULT_FACE_BOOST,
     progress: ProgressCallback | None = None,
+    cancel_check: CancelCheck | None = None,
 ) -> ExtractResult:
     """Scan video, pick sharpest diverse frames, export stills."""
     video_path = Path(video).expanduser().resolve()
@@ -385,91 +391,79 @@ def run_extract(
         if progress:
             progress(phase, current, total, message)
 
+    def check_cancel() -> None:
+        if cancel_check and cancel_check():
+            raise ExtractCancelled()
+
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
         raise RuntimeError(f"Gagal membuka video: {video_path}")
 
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-    width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
-    height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
+    try:
+        fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
+        height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
 
-    start_frame = max(0, int(start * fps))
-    end_frame = int(end * fps) if end is not None else total_frames
-    if total_frames > 0:
-        end_frame = min(end_frame, total_frames)
+        start_frame = max(0, int(start * fps))
+        end_frame = int(end * fps) if end is not None else total_frames
+        if total_frames > 0:
+            end_frame = min(end_frame, total_frames)
 
-    span = max(1, end_frame - start_frame)
-    approx_samples = max(1, (span + every - 1) // every)
+        span = max(1, end_frame - start_frame)
+        approx_samples = max(1, (span + every - 1) // every)
 
-    flags = []
-    if prefer_faces:
-        flags.append("faces")
-    if exclude_dark:
-        flags.append("no-dark")
-    if exclude_blur:
-        flags.append("no-blur")
-    flag_txt = f" · {'+'.join(flags)}" if flags else ""
+        report("scan", 0, approx_samples, "Memproses…")
 
-    report(
-        "scan",
-        0,
-        approx_samples,
-        f"{video_path.name} · {width}x{height} @ {fps:.1f} fps{flag_txt}",
-    )
+        if start_frame > 0:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, start_frame)
 
-    if start_frame > 0:
-        cap.set(cv2.CAP_PROP_POS_FRAMES, start_frame)
+        candidates: list[ScoredFrame] = []
+        idx = start_frame
+        scanned = 0
+        filtered_out = 0
 
-    candidates: list[ScoredFrame] = []
-    idx = start_frame
-    scanned = 0
-    filtered_out = 0
+        while True:
+            if idx % 8 == 0:
+                check_cancel()
+            if end_frame > 0 and idx >= end_frame:
+                break
+            ok, frame = cap.read()
+            if not ok:
+                break
 
-    while True:
-        if end_frame > 0 and idx >= end_frame:
-            break
-        ok, frame = cap.read()
-        if not ok:
-            break
+            if (idx - start_frame) % every == 0:
+                gray = prepare_gray(frame, scale_width)
+                sharp = sharpness_from_gray(gray)
+                bright = brightness_from_gray(gray)
+                contrast = contrast_from_gray(gray)
+                color = colorfulness_bgr(frame)
+                scanned += 1
 
-        if (idx - start_frame) % every == 0:
-            gray = prepare_gray(frame, scale_width)
-            sharp = sharpness_from_gray(gray)
-            bright = brightness_from_gray(gray)
-            contrast = contrast_from_gray(gray)
-            color = colorfulness_bgr(frame)
-            scanned += 1
-
-            if exclude_dark and bright < min_brightness:
-                filtered_out += 1
-            else:
-                faces = count_faces(gray) if prefer_faces else 0
-                t = idx / fps
-                candidates.append(
-                    ScoredFrame(
-                        index=idx,
-                        time_sec=t,
-                        score=sharp,  # temporary; finalized after scan
-                        sharpness=sharp,
-                        brightness=bright,
-                        contrast=contrast,
-                        colorfulness=color,
-                        faces=faces,
+                if exclude_dark and bright < min_brightness:
+                    filtered_out += 1
+                else:
+                    faces = count_faces(gray) if prefer_faces else 0
+                    t = idx / fps
+                    candidates.append(
+                        ScoredFrame(
+                            index=idx,
+                            time_sec=t,
+                            score=sharp,  # temporary; finalized after scan
+                            sharpness=sharp,
+                            brightness=bright,
+                            contrast=contrast,
+                            colorfulness=color,
+                            faces=faces,
+                        )
                     )
-                )
 
-            if scanned % 10 == 0 or scanned == approx_samples:
-                report(
-                    "scan",
-                    scanned,
-                    approx_samples,
-                    f"Scan… {scanned}/{approx_samples} · lolos {len(candidates)} · t={idx / fps:.1f}s",
-                )
+                if scanned % 20 == 0 or scanned == approx_samples:
+                    report("scan", scanned, approx_samples, "Memproses…")
 
-        idx += 1
-
-    cap.release()
+            idx += 1
+    finally:
+        cap.release()
 
     if exclude_blur and candidates:
         before = len(candidates)
@@ -492,32 +486,30 @@ def run_extract(
 
     # Chronological order so gallery / filenames follow timeline
     winners_sorted = sorted(winners, key=lambda f: f.time_sec)
-    report("export", 0, len(winners_sorted), "Menyimpan thumbnail…")
+    report("export", 0, len(winners_sorted), "Menyimpan…")
 
     cap = cv2.VideoCapture(str(video_path))
     ext = "jpg" if jpg else "png"
     encode_params = [int(cv2.IMWRITE_JPEG_QUALITY), 95] if jpg else []
 
     saved_paths: list[Path] = []
-    for rank, w in enumerate(winners_sorted, start=1):
-        cap.set(cv2.CAP_PROP_POS_FRAMES, w.index)
-        ok, frame = cap.read()
-        if not ok:
-            continue
-        tc = format_timecode(w.time_sec)
-        face_tag = f"_f{w.faces}" if w.faces else ""
-        name = f"{rank:02d}_{tc}_score{w.score:.0f}{face_tag}.{ext}"
-        path = out_dir / name
-        cv2.imwrite(str(path), frame, encode_params)
-        saved_paths.append(path)
-        report(
-            "export",
-            rank,
-            len(winners_sorted),
-            f"Simpan #{rank}: score={w.score:.0f} @ {w.time_sec:.1f}s",
-        )
-
-    cap.release()
+    try:
+        for rank, w in enumerate(winners_sorted, start=1):
+            check_cancel()
+            cap.set(cv2.CAP_PROP_POS_FRAMES, w.index)
+            ok, frame = cap.read()
+            if not ok:
+                continue
+            tc = format_timecode(w.time_sec)
+            face_tag = f"_f{w.faces}" if w.faces else ""
+            name = f"{rank:02d}_{tc}_score{w.score:.0f}{face_tag}.{ext}"
+            path = out_dir / name
+            cv2.imwrite(str(path), frame, encode_params)
+            saved_paths.append(path)
+            if rank == len(winners_sorted) or rank % 3 == 0:
+                report("export", rank, len(winners_sorted), "Menyimpan…")
+    finally:
+        cap.release()
 
     if write_csv:
         csv_path = out_dir / "sharpness_scores.csv"
@@ -550,12 +542,7 @@ def run_extract(
                 )
 
     duration = (total_frames / fps) if total_frames and fps else 0.0
-    report(
-        "done",
-        len(saved_paths),
-        len(saved_paths),
-        f"Selesai · {len(saved_paths)} file · filter buang {filtered_out}",
-    )
+    report("done", len(saved_paths), len(saved_paths), "Selesai")
     return ExtractResult(
         out_dir=out_dir,
         saved_paths=saved_paths,

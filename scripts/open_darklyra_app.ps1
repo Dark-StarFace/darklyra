@@ -1,27 +1,27 @@
 ﻿# =============================================================================
 #  Buka Darklyra (UI)
 # =============================================================================
-#  Cara pakai: klik kanan → Run with PowerShell
-#              atau double-click kalau ExecutionPolicy mengizinkan
+#  Cara pakai: dari repo root
+#    powershell -ExecutionPolicy Bypass -File .\scripts\open_darklyra_app.ps1
 # =============================================================================
 
 $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$App = Join-Path $ScriptDir "darklyra_app.py"
+$Root = Resolve-Path (Join-Path $ScriptDir "..")
+$App = Join-Path $Root "darklyra_app.py"
 
 if (-not (Test-Path -LiteralPath $App)) {
     Write-Error "App tidak ditemukan: $App"
     exit 1
 }
 
-# Pastikan dependency UI ada (aman & cepat kalau sudah terpasang)
 python -c "import customtkinter, PIL, cv2" 2>$null
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Menginstall dependency (sekali saja)…" -ForegroundColor Yellow
-    python -m pip install -r (Join-Path $ScriptDir "requirements.txt")
+    python -m pip install -r (Join-Path $Root "requirements.txt")
 }
 
 Write-Host "Membuka Darklyra…"
-Set-Location -LiteralPath $ScriptDir
+Set-Location -LiteralPath $Root
 & python $App
 exit $LASTEXITCODE

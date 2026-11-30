@@ -4,8 +4,8 @@
 #   3) Setup EXE (Inno)     -> release\Darklyra-Setup-<ver>.exe   (if ISCC available)
 #
 # Usage:
-#   powershell -ExecutionPolicy Bypass -File .\build_release.ps1
-#   powershell -ExecutionPolicy Bypass -File .\build_release.ps1 -SkipInstaller
+#   powershell -ExecutionPolicy Bypass -File .\scripts\build_release.ps1
+#   powershell -ExecutionPolicy Bypass -File .\scripts\build_release.ps1 -SkipInstaller
 
 param(
     [switch]$SkipPyInstaller,
@@ -14,10 +14,11 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Root = Resolve-Path (Join-Path $ScriptDir "..")
 Set-Location $Root
 
-$Version = "0.3.0"
+$Version = "2.0.0"
 $verFile = Join-Path $Root "VERSION"
 if (Test-Path -LiteralPath $verFile) {
     $Version = (Get-Content -LiteralPath $verFile -Raw).Trim()
@@ -77,13 +78,12 @@ if (-not $SkipInstaller) {
         Write-Host "  ISCC.exe not found." -ForegroundColor Red
         Write-Host "  Install Inno Setup, then re-run:" -ForegroundColor Yellow
         Write-Host "    winget install --id JRSoftware.InnoSetup -e" -ForegroundColor White
-        Write-Host "  Or: build_release.ps1 -SkipInstaller" -ForegroundColor DarkYellow
+        Write-Host "  Or: scripts\build_release.ps1 -SkipInstaller" -ForegroundColor DarkYellow
     } else {
         Write-Host "  Using: $iscc"
         $iss = Join-Path $Root "installer\Darklyra.iss"
         & $iscc "/DMyAppVersion=$Version" $iss
         if (-not (Test-Path -LiteralPath $SetupPath)) {
-            # Inno may write with different casing; search
             $found = Get-ChildItem -Path $ReleaseDir -Filter "Darklyra-Setup-*.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
             if ($found) { $SetupPath = $found.FullName }
         }
@@ -107,11 +107,6 @@ Publish tip (GitHub Release):
     `"$ZipPath`" ``
     `"$SetupPath`" ``
     --title `"Darklyra v$Version`" ``
-    --notes `"Windows installer + portable zip`"
-
-Uninstall for end users:
-  - Settings > Apps > Darklyra > Uninstall
-  - or Start Menu > Darklyra > Uninstall Darklyra
-  - or run unins000.exe inside the install folder
+    --notes-file docs/release_notes_v2.md
 
 "@

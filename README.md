@@ -1,127 +1,129 @@
 # Darklyra
 
-**Status: early development (`v0.3.0`) — not a final release.**  
-API, UI, and behavior may change.
+<p align="center">
+  <img src="assets/app_icon.png" alt="Darklyra" width="72" height="72" />
+</p>
 
-Repo: [github.com/Dark-StarFace/darklyra](https://github.com/Dark-StarFace/darklyra)
+<p align="center">
+  <strong>Pick the best stills from a video</strong> — sharp, well-exposed frames with a calm Windows UI.
+</p>
 
-**Darklyra** picks the best stills from a video — multi-score ranking (sharpness, exposure, contrast, color), face boost, crop presets, scrub, contact sheets, and WebP export. Built with OpenCV + CustomTkinter.
+<p align="center">
+  <a href="https://github.com/Dark-StarFace/darklyra/releases/latest"><img src="https://img.shields.io/badge/download-v2.0.0-0D9488?style=for-the-badge" alt="Download v2.0.0" /></a>
+  <img src="https://img.shields.io/badge/platform-Windows-1E293B?style=for-the-badge" alt="Windows" />
+  <img src="https://img.shields.io/badge/license-MIT-3B82F6?style=for-the-badge" alt="MIT" />
+</p>
 
-![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
-![Status](https://img.shields.io/badge/status-wip-orange.svg)
-![Platform](https://img.shields.io/badge/platform-Windows-lightgrey.svg)
-
-## Features
-
-- Multi-score frame ranking (sharpness + exposure + contrast + colorfulness)
-- Drag & drop video + Browse + manual scrub
-- Prefer faces / exclude dark / exclude blur
-- Crop presets (16:9 / 1:1 / 9:16), resize, WebP/JPG/PNG
-- Timestamp overlay, contact sheet, manual capture + video preview
-- ID/EN language switch · remembers settings locally
-- Windows installer + portable zip (no Python required for end users)
-
-## Requirements
-
-**End users (installer / portable):** Windows 10/11 x64 — no Python needed.
-
-**Developers:**
-
-- Python 3.10+ (tested on 3.14)
-- Windows recommended for the GUI drag-drop helper (`windnd`)
-
-```bash
-pip install -r requirements.txt
-```
-
-## Install (end users)
-
-From [GitHub Releases](https://github.com/Dark-StarFace/darklyra/releases):
-
-| Artifact | What it is |
-|----------|------------|
-| `Darklyra-Setup-x.y.z.exe` | Installer — pick folder, Start Menu / desktop shortcuts, uninstall via Windows Settings |
-| `Darklyra-Portable-x.y.z.zip` | Unzip anywhere and run `Darklyra.exe` (no installer) |
-
-**Uninstall (Setup build):**
-
-1. Windows **Settings → Apps → Darklyra → Uninstall**, or
-2. Start Menu → Darklyra → **Uninstall Darklyra**, or
-3. Run `unins000.exe` inside the install folder
-
-App settings live in `%LOCALAPPDATA%\Darklyra` and are kept after uninstall (delete that folder manually if you want a clean slate).
-
-## Run (development)
-
-```bash
-# GUI
-python darklyra_app.py
-
-# or launcher
-Buka Darklyra.bat
-
-# CLI
-python extract_sharp_thumbnails.py "path\to\video.mp4" -n 10
-```
-
-## Build Windows release
-
-```bash
-pip install pyinstaller
-# one-shot: exe folder + portable zip + Setup.exe
-powershell -ExecutionPolicy Bypass -File .\build_release.ps1
-```
-
-Needs [Inno Setup](https://jrsoftware.org/isinfo.php) for the installer (optional):
-
-```bash
-winget install --id JRSoftware.InnoSetup -e
-```
-
-Outputs in `release/`:
-
-- `Darklyra-Setup-<ver>.exe` — Windows installer (Apps & Features uninstall)
-- `Darklyra-Portable-<ver>.zip` — portable onedir
-
-Or PyInstaller only: `python -m PyInstaller --noconfirm Darklyra.spec` → `dist/Darklyra/Darklyra.exe`
-
-Prebuilt binaries (when published) appear under **GitHub Releases** as pre-releases while we are below `v1.0.0`.
-
-## Project layout
-
-| Path | Role |
-|------|------|
-| `darklyra_app.py` | Desktop UI |
-| `extract_sharp_thumbnails.py` | Core scoring + CLI |
-| `i18n.py` | ID/EN UI strings |
-| `export_ops.py` | Crop / resize / adjust / WebP save |
-| `video_pane.py` | Embedded video preview + fullscreen |
-| `scrub_window.py` | Legacy scrub window (optional) |
-| `installer/Darklyra.iss` | Inno Setup script |
-| `build_release.ps1` | Build exe + zip + Setup |
-| `assets/` | Icon, fonts, Lucide glyphs |
-| `VERSION` | Semver (`0.x` = unstable) |
-
-## Versioning
-
-We follow semver loosely during `0.x`:
-
-- `0.1.x` — usable prototype, expect breakage
-- `1.0.0` — first “stable enough” public release
-
-## License
-
-MIT — see [LICENSE](LICENSE).  
-Third-party notices: [NOTICE](NOTICE).
-
-## Contributing
-
-Issues and PRs welcome. Because this is still early:
-
-1. Keep changes focused
-2. Test GUI + CLI on a short sample video
-3. Don’t commit `dist/`, `build/`, or personal videos
+<p align="center">
+  <a href="https://github.com/Dark-StarFace/darklyra/releases/latest"><strong>Download installer / portable →</strong></a>
+  ·
+  <a href="docs/CHANGELOG.md">Changelog</a>
+</p>
 
 ---
 
-Made for local, offline thumbnail hunting.
+## At a glance
+
+| Landing | Processing | Results |
+|:---:|:---:|:---:|
+| ![Landing](docs/screenshots/hero.png) | ![Processing](docs/screenshots/processing.png) | ![Results](docs/screenshots/results.png) |
+
+1. Drop a video  
+2. Wait while Darklyra scans (you can switch apps)  
+3. Review the filmstrip, then save what you need  
+
+Built with OpenCV + CustomTkinter. Runs offline.
+
+---
+
+## What’s new in v2
+
+Compared with the `0.x` prototypes:
+
+- Upload-first home screen, then results workspace  
+- Processing overlay with cancel  
+- Quality presets: Fast / Balanced / Thorough  
+- Save all, right-click filmstrip actions, clearer settings tooltips  
+- Lighter during scan (no live seek spam) + drop-same-file fix  
+
+Full notes: [docs/CHANGELOG.md](docs/CHANGELOG.md)
+
+---
+
+## Features
+
+- Multi-score ranking (sharpness, exposure, contrast, color)  
+- Face boost + dark/blur filters  
+- Crop / resize / WebP·JPG·PNG on export  
+- Manual capture + fullscreen video preview  
+- Indonesian / English UI · local settings  
+
+---
+
+## Install (Windows)
+
+From [Releases](https://github.com/Dark-StarFace/darklyra/releases):
+
+| File | Use |
+|------|-----|
+| `Darklyra-Setup-2.0.0.exe` | Installer · Start Menu · uninstall via Settings |
+| `Darklyra-Portable-2.0.0.zip` | Unzip and run `Darklyra.exe` |
+
+Settings live in `%LOCALAPPDATA%\Darklyra` (kept after uninstall).
+
+---
+
+## Develop
+
+```bash
+pip install -r requirements.txt
+python darklyra_app.py
+# or: scripts\Buka Darklyra.bat
+```
+
+```bash
+python extract_sharp_thumbnails.py "path\to\video.mp4" -n 10
+```
+
+### Build release
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\build_release.ps1
+```
+
+Optional: [Inno Setup](https://jrsoftware.org/isinfo.php) for the Setup.exe.
+
+---
+
+## Layout
+
+```
+Darklyra/
+  darklyra_app.py          # UI
+  extract_sharp_thumbnails.py
+  video_pane.py / export_ops.py / i18n.py
+  assets/                  # icons & fonts
+  docs/                    # changelog + screenshots
+  scripts/                 # build, install, launchers
+  installer/               # Inno Setup
+```
+
+---
+
+## Versioning
+
+| Kind | Example | When |
+|------|---------|------|
+| Major | `2.0.0` | Big UX / breaking flow |
+| Minor | `2.1.0` | New features, same flow |
+| Patch | `2.0.1` | Fixes, copy, small perf |
+
+Prototype tags (`v0.1`–`v0.4`) are historical only.
+
+---
+
+## License
+
+MIT — [LICENSE](LICENSE) · notices — [NOTICE](NOTICE)
+
+Issues and PRs welcome. Keep changes focused; don’t commit `dist/`, `build/`, or personal videos.

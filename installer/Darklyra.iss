@@ -4,7 +4,7 @@
 
 #define MyAppName "Darklyra"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.3.0"
+  #define MyAppVersion "2.0.0"
 #endif
 #define MyAppPublisher "Dark-StarFace"
 #define MyAppURL "https://github.com/Dark-StarFace/darklyra"
