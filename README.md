@@ -17,11 +17,15 @@ Repo: [github.com/Dark-StarFace/darklyra](https://github.com/Dark-StarFace/darkl
 - Drag & drop video + Browse + manual scrub
 - Prefer faces / exclude dark / exclude blur
 - Crop presets (16:9 / 1:1 / 9:16), resize, WebP/JPG/PNG
-- Timestamp overlay, contact sheet, brightness/contrast/sharpen
+- Timestamp overlay, contact sheet, manual capture + video preview
 - ID/EN language switch · remembers settings locally
-- Optional Windows `.exe` build
+- Windows installer + portable zip (no Python required for end users)
 
 ## Requirements
+
+**End users (installer / portable):** Windows 10/11 x64 — no Python needed.
+
+**Developers:**
 
 - Python 3.10+ (tested on 3.14)
 - Windows recommended for the GUI drag-drop helper (`windnd`)
@@ -29,6 +33,23 @@ Repo: [github.com/Dark-StarFace/darklyra](https://github.com/Dark-StarFace/darkl
 ```bash
 pip install -r requirements.txt
 ```
+
+## Install (end users)
+
+From [GitHub Releases](https://github.com/Dark-StarFace/darklyra/releases):
+
+| Artifact | What it is |
+|----------|------------|
+| `Darklyra-Setup-x.y.z.exe` | Installer — pick folder, Start Menu / desktop shortcuts, uninstall via Windows Settings |
+| `Darklyra-Portable-x.y.z.zip` | Unzip anywhere and run `Darklyra.exe` (no installer) |
+
+**Uninstall (Setup build):**
+
+1. Windows **Settings → Apps → Darklyra → Uninstall**, or
+2. Start Menu → Darklyra → **Uninstall Darklyra**, or
+3. Run `unins000.exe` inside the install folder
+
+App settings live in `%LOCALAPPDATA%\Darklyra` and are kept after uninstall (delete that folder manually if you want a clean slate).
 
 ## Run (development)
 
@@ -43,24 +64,28 @@ Buka Darklyra.bat
 python extract_sharp_thumbnails.py "path\to\video.mp4" -n 10
 ```
 
-## Build Windows exe (optional)
+## Build Windows release
 
 ```bash
 pip install pyinstaller
-python assets\build_assets.py
-python -m PyInstaller --noconfirm --clean --windowed ^
-  --name "Darklyra" --icon "assets\app_icon.ico" ^
-  --add-data "assets;assets" --add-data "VERSION;." --add-data "LICENSE;." ^
-  --collect-all customtkinter --collect-all windnd ^
-  --hidden-import extract_sharp_thumbnails --hidden-import i18n ^
-  --hidden-import export_ops --hidden-import scrub_window ^
-  --hidden-import safe_windrop --hidden-import cv2 ^
-  --hidden-import PIL --hidden-import PIL.Image darklyra_app.py
+# one-shot: exe folder + portable zip + Setup.exe
+powershell -ExecutionPolicy Bypass -File .\build_release.ps1
 ```
 
-Output: `dist/Darklyra/Darklyra.exe`
+Needs [Inno Setup](https://jrsoftware.org/isinfo.php) for the installer (optional):
 
-Prebuilt binaries (when published) will appear under **GitHub Releases** as pre-releases while we are below `v1.0.0`.
+```bash
+winget install --id JRSoftware.InnoSetup -e
+```
+
+Outputs in `release/`:
+
+- `Darklyra-Setup-<ver>.exe` — Windows installer (Apps & Features uninstall)
+- `Darklyra-Portable-<ver>.zip` — portable onedir
+
+Or PyInstaller only: `python -m PyInstaller --noconfirm Darklyra.spec` → `dist/Darklyra/Darklyra.exe`
+
+Prebuilt binaries (when published) appear under **GitHub Releases** as pre-releases while we are below `v1.0.0`.
 
 ## Project layout
 
@@ -70,7 +95,10 @@ Prebuilt binaries (when published) will appear under **GitHub Releases** as pre-
 | `extract_sharp_thumbnails.py` | Core scoring + CLI |
 | `i18n.py` | ID/EN UI strings |
 | `export_ops.py` | Crop / resize / adjust / WebP save |
-| `scrub_window.py` | Manual frame scrubber |
+| `video_pane.py` | Embedded video preview + fullscreen |
+| `scrub_window.py` | Legacy scrub window (optional) |
+| `installer/Darklyra.iss` | Inno Setup script |
+| `build_release.ps1` | Build exe + zip + Setup |
 | `assets/` | Icon, fonts, Lucide glyphs |
 | `VERSION` | Semver (`0.x` = unstable) |
 

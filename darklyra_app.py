@@ -7,6 +7,7 @@ import atexit
 import ctypes
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -37,7 +38,7 @@ from extract_sharp_thumbnails import (
     run_extract,
 )
 from i18n import LANG_EN, LANG_ID, get_lang, set_lang, t
-from scrub_window import ScrubWindow
+from video_pane import VideoPreviewPane
 
 try:
     from safe_windrop import hook_dropfiles as safe_hook_dropfiles
@@ -90,24 +91,26 @@ GITHUB_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/late
 GITHUB_RELEASES_PAGE = f"{GITHUB_URL}/releases"
 
 # -----------------------------------------------------------------------------
-# Light elegant theme (professional, not dark-default)
+# Light friendly theme — soft sky + teal planet accents
 # -----------------------------------------------------------------------------
-C_BG = "#F4F6F8"
+C_BG = "#F5F7FB"
 C_PANEL = "#FFFFFF"
-C_PANEL_2 = "#F8FAFC"
-C_BORDER = "#E2E8F0"
-C_TEAL = "#0F766E"
-C_TEAL_HOVER = "#0D9488"
+C_PANEL_2 = "#F0F4FA"
+C_BORDER = "#D8E0EC"
+C_TEAL = "#0D9488"
+C_TEAL_HOVER = "#14B8A6"
 C_TEAL_SOFT = "#CCFBF1"
-C_TEAL_DEEP = "#115E59"
-C_TEXT = "#0F172A"
+C_TEAL_DEEP = "#0F766E"
+C_TEXT = "#1E293B"
 C_MUTED = "#64748B"
-C_ACCENT = "#0EA5E9"
+C_ACCENT = "#FB7185"
+C_STAR = "#FFFFFF"
 CARD_IDLE = "#E2E8F0"
-CARD_SELECTED = "#0F766E"
+CARD_SELECTED = "#0D9488"
 
 PREVIEW_COLS_MIN = 3
-PREVIEW_SIZE = (176, 100)
+PREVIEW_SIZE = (156, 88)
+FILMSTRIP_HEIGHT = 140
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".wmv", ".flv"}
 
 ctk.set_appearance_mode("light")
@@ -178,6 +181,20 @@ def _open_path(path: Path) -> None:
         subprocess.run(["xdg-open", str(path)], check=False)
 
 
+def _apply_window_icon(win: tk.Misc) -> None:
+    """Use Darklyra icon instead of the default Python feather on Windows."""
+    if not APP_ICON_ICO.exists():
+        return
+    try:
+        # `default=` makes child Toplevels inherit this icon (Windows)
+        win.iconbitmap(default=str(APP_ICON_ICO))  # type: ignore[call-arg]
+    except Exception:
+        try:
+            win.iconbitmap(str(APP_ICON_ICO))
+        except Exception:
+            pass
+
+
 class ImageViewerWindow(ctk.CTkToplevel):
     """Built-in image preview: zoom, pan, fullscreen — separate from main app."""
 
@@ -192,8 +209,9 @@ class ImageViewerWindow(ctk.CTkToplevel):
         self.title(t("viewer_title", name=path.name))
         self.geometry("980x720")
         self.minsize(520, 400)
-        self.configure(fg_color="#0B1220")
+        self.configure(fg_color=C_BG)
         self.transient(master)  # stay related, but separate window
+        _apply_window_icon(self)
 
         self._gallery = [Path(p) for p in (gallery or [path])]
         try:
@@ -213,7 +231,7 @@ class ImageViewerWindow(ctk.CTkToplevel):
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(1, weight=1)
 
-        toolbar = ctk.CTkFrame(self, fg_color="#121A2B", corner_radius=0, height=52)
+        toolbar = ctk.CTkFrame(self, fg_color=C_PANEL, corner_radius=0, height=48)
         toolbar.grid(row=0, column=0, sticky="ew")
         toolbar.grid_columnconfigure(1, weight=1)
 
@@ -230,36 +248,37 @@ class ImageViewerWindow(ctk.CTkToplevel):
                 text=text,
                 width=width,
                 height=32,
-                fg_color="#1E293B",
-                hover_color="#334155",
+                fg_color=C_PANEL_2,
+                hover_color=C_BORDER,
+                text_color=C_TEXT,
                 command=cmd,
             ).pack(side="left", padx=3)
 
         self._title_lbl = ctk.CTkLabel(
-            toolbar, text="", text_color="#E2E8F0", font=ctk.CTkFont(size=13)
+            toolbar, text="", text_color=C_TEXT, font=ctk.CTkFont(size=13)
         )
         self._title_lbl.grid(row=0, column=1, sticky="ew", padx=8)
 
         right = ctk.CTkFrame(toolbar, fg_color="transparent")
         right.grid(row=0, column=2, sticky="e", padx=10, pady=8)
         ctk.CTkButton(
-            right, text="◀", width=40, height=32, fg_color="#1E293B", hover_color="#334155",
-            command=lambda: self._nav(-1),
+            right, text="◀", width=40, height=32, fg_color=C_PANEL_2, hover_color=C_BORDER,
+            text_color=C_TEXT, command=lambda: self._nav(-1),
         ).pack(side="left", padx=3)
         ctk.CTkButton(
-            right, text="▶", width=40, height=32, fg_color="#1E293B", hover_color="#334155",
-            command=lambda: self._nav(1),
+            right, text="▶", width=40, height=32, fg_color=C_PANEL_2, hover_color=C_BORDER,
+            text_color=C_TEXT, command=lambda: self._nav(1),
         ).pack(side="left", padx=3)
         ctk.CTkButton(
-            right, text=t("viewer_fullscreen"), width=96, height=32, fg_color="#0F766E", hover_color="#0D9488",
-            command=self._toggle_fullscreen,
+            right, text=t("viewer_fullscreen"), width=96, height=32, fg_color=C_TEAL_DEEP,
+            hover_color=C_TEAL, text_color=C_STAR, command=self._toggle_fullscreen,
         ).pack(side="left", padx=3)
         ctk.CTkButton(
-            right, text=t("viewer_maximize"), width=88, height=32, fg_color="#1E293B", hover_color="#334155",
-            command=self._maximize,
+            right, text=t("viewer_maximize"), width=88, height=32, fg_color=C_PANEL_2,
+            hover_color=C_BORDER, text_color=C_TEXT, command=self._maximize,
         ).pack(side="left", padx=3)
 
-        self.canvas = tk.Canvas(self, bg="#0B1220", highlightthickness=0, cursor="fleur")
+        self.canvas = tk.Canvas(self, bg="#1E293B", highlightthickness=0, cursor="fleur")
         self.canvas.grid(row=1, column=0, sticky="nsew")
 
         self.canvas.bind("<Configure>", self._on_canvas_configure)
@@ -412,12 +431,7 @@ class DarklyraApp(ctk.CTk):
         self.geometry("1100x880")
         self.minsize(920, 720)
         self.configure(fg_color=C_BG)
-
-        if APP_ICON_ICO.exists():
-            try:
-                self.iconbitmap(str(APP_ICON_ICO))
-            except Exception:
-                pass
+        _apply_window_icon(self)
 
         self.video_path: Path | None = None
         self.save_dir: Path | None = None
@@ -433,12 +447,14 @@ class DarklyraApp(ctk.CTk):
         self._busy = False
         self._preview_cols = 5
         self._resize_job: str | None = None
+        self._controls_height_job: str | None = None
+        self._controls_compact = False
         self._progress_display = 0.0
         self._progress_target = 0.0
         self._viewer_windows: list[ImageViewerWindow] = []
-        self._scrub_win: ScrubWindow | None = None
         self._last_fps = 30.0
         self._last_duration = 0.0
+        self._progress_time_re = re.compile(r"(?:t=|@\s*)([\d.]+)s")
         self._saved = _load_settings()
         set_lang(str(self._saved.get("lang") or LANG_ID))
 
@@ -453,6 +469,7 @@ class DarklyraApp(ctk.CTk):
         self._apply_saved_settings()
         self._enable_drag_drop()
         self.bind("<Configure>", self._on_resize)
+        self.bind("<F11>", lambda _e: self.video_pane.toggle_fullscreen())
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         atexit.register(self._cleanup_temps)
         self.after(16, self._tick_progress)
@@ -465,91 +482,22 @@ class DarklyraApp(ctk.CTk):
 
     # ------------------------------------------------------------------ UI
     def _build(self) -> None:
+        """Capture-first layout: chrome + hero video + filmstrip; settings in panel."""
+        self.geometry("1180x900")
+        self.minsize(960, 720)
         self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(5, weight=1)
+        self.grid_rowconfigure(0, weight=1)
 
-        # Header
-        header = ctk.CTkFrame(self, fg_color="transparent")
-        header.grid(row=0, column=0, sticky="ew", padx=28, pady=(22, 6))
-        header.grid_columnconfigure(1, weight=1)
-
-        logo = None
-        if APP_ICON_PNG.exists():
-            mark = Image.open(APP_ICON_PNG).convert("RGBA").resize((42, 42), Image.Resampling.LANCZOS)
-            logo = self._keep(ctk.CTkImage(light_image=mark, dark_image=mark, size=(42, 42)))
-        if logo:
-            ctk.CTkLabel(header, image=logo, text="").grid(row=0, column=0, padx=(0, 14))
-
-        self.title_label = ctk.CTkLabel(
-            header, text=t("app_title"), font=self._f_title, text_color=C_TEXT
+        # Scrollable page — avoids the “crushed paper” feel when height is tight
+        self.body = ctk.CTkScrollableFrame(
+            self,
+            fg_color="transparent",
+            corner_radius=0,
+            scrollbar_button_color=C_BORDER,
+            scrollbar_button_hover_color=C_TEAL,
         )
-        self.title_label.grid(row=0, column=1, sticky="w")
-
-        refresh_ico = self._keep(_icon("upload", "teal", (16, 16)))
-        self.refresh_btn = ctk.CTkButton(
-            header,
-            text=t("video_new"),
-            image=refresh_ico,
-            compound="left",
-            width=120,
-            height=36,
-            font=self._f_btn,
-            fg_color=C_PANEL,
-            hover_color=C_TEAL_SOFT,
-            text_color=C_TEAL_DEEP,
-            border_width=1,
-            border_color=C_BORDER,
-            corner_radius=10,
-            command=self._refresh_session,
-        )
-        self.refresh_btn.grid(row=0, column=2, padx=(12, 0))
-
-        # Drop zone
-        self.drop_zone = ctk.CTkFrame(
-            self, fg_color=C_PANEL, corner_radius=18, border_width=1, border_color=C_BORDER
-        )
-        self.drop_zone.grid(row=1, column=0, sticky="ew", padx=28, pady=8)
-        self.drop_zone.grid_columnconfigure(1, weight=1)
-
-        v_ico = self._keep(_icon("video", "teal", (22, 22)))
-        ctk.CTkLabel(self.drop_zone, image=v_ico, text="").grid(row=0, column=0, padx=(18, 8), pady=16)
-
-        self.video_entry = ctk.CTkEntry(
-            self.drop_zone,
-            placeholder_text=t("drop_placeholder"),
-            height=40,
-            font=self._f_body,
-            fg_color=C_PANEL_2,
-            border_color=C_BORDER,
-            text_color=C_TEXT,
-        )
-        self.video_entry.grid(row=0, column=1, sticky="ew", padx=4, pady=16)
-        self.video_entry.configure(state="readonly")
-
-        up_ico = self._keep(_icon("upload", "white", (16, 16)))
-        self.browse_btn = ctk.CTkButton(
-            self.drop_zone,
-            text=t("browse"),
-            image=up_ico,
-            compound="left",
-            width=118,
-            height=40,
-            font=self._f_btn,
-            fg_color=C_TEAL,
-            hover_color=C_TEAL_HOVER,
-            text_color="#FFFFFF",
-            corner_radius=10,
-            command=self._browse_video,
-        )
-        self.browse_btn.grid(row=0, column=2, padx=(8, 18), pady=16)
-
-        # Settings
-        settings = ctk.CTkFrame(
-            self, fg_color=C_PANEL, corner_radius=18, border_width=1, border_color=C_BORDER
-        )
-        settings.grid(row=2, column=0, sticky="ew", padx=28, pady=4)
-        for col in range(4):
-            settings.grid_columnconfigure(col, weight=1)
+        self.body.grid(row=0, column=0, sticky="nsew")
+        self.body.grid_columnconfigure(0, weight=1)
 
         self.top_var = tk.IntVar(value=DEFAULT_TOP)
         self.every_var = tk.IntVar(value=DEFAULT_EVERY)
@@ -558,28 +506,416 @@ class DarklyraApp(ctk.CTk):
         self.crop_var = tk.StringVar(value="original")
         self.resize_var = tk.StringVar(value="100%")
         self.timestamp_var = tk.BooleanVar(value=False)
-        self.brightness_var = tk.DoubleVar(value=0.0)
-        self.contrast_var = tk.DoubleVar(value=0.0)
-        self.sharpen_var = tk.DoubleVar(value=0.0)
-        self.sort_var = tk.StringVar(value="score")
+        self.sort_var = tk.StringVar(value="time")
         self.hide_dark_var = tk.BooleanVar(value=False)
         self.hide_blur_var = tk.BooleanVar(value=False)
         self.prefer_faces_var = tk.BooleanVar(value=DEFAULT_PREFER_FACES)
         self.exclude_dark_var = tk.BooleanVar(value=DEFAULT_EXCLUDE_DARK)
         self.exclude_blur_var = tk.BooleanVar(value=DEFAULT_EXCLUDE_BLUR)
-
         self._setting_labels: list[tuple[ctk.CTkLabel, ctk.CTkLabel, str, str]] = []
+        self._switch_labels: list[tuple[ctk.CTkLabel, ctk.CTkLabel, str, str]] = []
+        self._settings_win: ctk.CTkToplevel | None = None
+        self._tip_labels: list[ctk.CTkLabel] = []
+
+        # --- Chrome: brand + source + actions ---
+        chrome = ctk.CTkFrame(self.body, fg_color="transparent")
+        chrome.grid(row=0, column=0, sticky="ew", padx=24, pady=(18, 8))
+        chrome.grid_columnconfigure(1, weight=1)
+
+        logo = None
+        if APP_ICON_PNG.exists():
+            mark = Image.open(APP_ICON_PNG).convert("RGBA").resize((36, 36), Image.Resampling.LANCZOS)
+            logo = self._keep(ctk.CTkImage(light_image=mark, dark_image=mark, size=(36, 36)))
+        brand = ctk.CTkFrame(chrome, fg_color="transparent")
+        brand.grid(row=0, column=0, sticky="w", padx=(0, 10))
+        if logo:
+            ctk.CTkLabel(brand, image=logo, text="").pack(side="left", padx=(0, 8))
+        self.title_label = ctk.CTkLabel(
+            brand, text=t("app_title"), font=self._f_title, text_color=C_TEXT
+        )
+        self.title_label.pack(side="left")
+
+        self.drop_zone = ctk.CTkFrame(
+            chrome, fg_color=C_PANEL, corner_radius=999, border_width=1, border_color=C_BORDER, height=44
+        )
+        self.drop_zone.grid(row=0, column=1, sticky="ew", padx=(4, 8))
+        self.drop_zone.grid_columnconfigure(1, weight=1)
+        self.drop_zone.grid_propagate(False)
+        v_ico = self._keep(_icon("video", "teal", (16, 16)))
+        ctk.CTkLabel(self.drop_zone, image=v_ico, text="").grid(row=0, column=0, padx=(12, 4), pady=5)
+        self.video_entry = ctk.CTkEntry(
+            self.drop_zone,
+            placeholder_text=t("drop_placeholder"),
+            height=30,
+            font=self._f_body,
+            fg_color=C_PANEL,
+            border_width=0,
+            text_color=C_TEXT,
+        )
+        self.video_entry.grid(row=0, column=1, sticky="ew", padx=2, pady=5)
+        self.video_entry.configure(state="readonly")
+        up_ico = self._keep(_icon("upload", "white", (13, 13)))
+        self.browse_btn = ctk.CTkButton(
+            self.drop_zone,
+            text=t("browse"),
+            image=up_ico,
+            compound="left",
+            width=88,
+            height=28,
+            font=self._f_small,
+            fg_color=C_TEAL,
+            hover_color=C_TEAL_HOVER,
+            text_color=C_STAR,
+            corner_radius=999,
+            command=self._browse_video,
+        )
+        self.browse_btn.grid(row=0, column=2, padx=(2, 8), pady=5)
+
+        actions = ctk.CTkFrame(chrome, fg_color="transparent")
+        actions.grid(row=0, column=2, sticky="e")
+        self.settings_btn = ctk.CTkButton(
+            actions,
+            text=t("settings_btn"),
+            width=88,
+            height=32,
+            font=self._f_small,
+            fg_color=C_PANEL,
+            hover_color=C_TEAL_SOFT,
+            text_color=C_TEAL_DEEP,
+            border_width=1,
+            border_color=C_BORDER,
+            corner_radius=999,
+            command=self._toggle_settings_panel,
+        )
+        self.settings_btn.pack(side="left", padx=(0, 6))
+        self.howto_btn = ctk.CTkButton(
+            actions,
+            text=t("menu_howto"),
+            width=78,
+            height=32,
+            font=self._f_small,
+            fg_color="transparent",
+            hover_color=C_TEAL_SOFT,
+            text_color=C_TEAL_DEEP,
+            border_width=1,
+            border_color=C_BORDER,
+            corner_radius=999,
+            command=self._show_howto,
+        )
+        self.howto_btn.pack(side="left", padx=(0, 6))
+        refresh_ico = self._keep(_icon("upload", "teal", (13, 13)))
+        self.refresh_btn = ctk.CTkButton(
+            actions,
+            text=t("video_new"),
+            image=refresh_ico,
+            compound="left",
+            width=100,
+            height=32,
+            font=self._f_small,
+            fg_color=C_PANEL,
+            hover_color=C_TEAL_SOFT,
+            text_color=C_TEAL_DEEP,
+            border_width=1,
+            border_color=C_BORDER,
+            corner_radius=999,
+            command=self._refresh_session,
+        )
+        self.refresh_btn.pack(side="left")
+
+        # --- Toolbar: find / save / filmstrip tools ---
+        toolbar = ctk.CTkFrame(self.body, fg_color="transparent")
+        toolbar.grid(row=1, column=0, sticky="ew", padx=24, pady=(4, 2))
+        toolbar.grid_columnconfigure(1, weight=1)
+
+        left_tools = ctk.CTkFrame(toolbar, fg_color="transparent")
+        left_tools.grid(row=0, column=0, sticky="w")
+        play_ico = self._keep(_icon("scan-search", "white", (15, 15)))
+        self.run_btn = ctk.CTkButton(
+            left_tools,
+            text=t("find_sharp"),
+            image=play_ico,
+            compound="left",
+            height=34,
+            font=self._f_btn,
+            fg_color=C_TEAL,
+            hover_color=C_TEAL_HOVER,
+            text_color=C_STAR,
+            corner_radius=999,
+            command=self._start_extract,
+        )
+        self.run_btn.pack(side="left")
+        save_ico = self._keep(_icon("folder-open", "white", (13, 13)))
+        self.save_btn = ctk.CTkButton(
+            left_tools,
+            text=t("save_selected"),
+            image=save_ico,
+            compound="left",
+            height=34,
+            width=132,
+            state="disabled",
+            font=self._f_small,
+            fg_color=C_TEAL_DEEP,
+            hover_color=C_TEAL,
+            text_color=C_STAR,
+            corner_radius=999,
+            command=self._save_selected,
+        )
+        self.save_btn.pack(side="left", padx=(8, 0))
+        grid_ico = self._keep(_icon("layout-grid", "teal", (13, 13)))
+        self.collage_btn = ctk.CTkButton(
+            left_tools,
+            text=t("collage"),
+            image=grid_ico,
+            compound="left",
+            height=34,
+            width=118,
+            state="disabled",
+            font=self._f_small,
+            fg_color=C_PANEL,
+            hover_color=C_TEAL_SOFT,
+            text_color=C_TEAL_DEEP,
+            border_width=1,
+            border_color=C_BORDER,
+            corner_radius=999,
+            command=self._make_collage,
+        )
+        self.collage_btn.pack(side="left", padx=(8, 0))
+        self.select_all_btn = ctk.CTkButton(
+            left_tools,
+            text=t("select_all"),
+            height=30,
+            width=86,
+            state="disabled",
+            font=self._f_small,
+            fg_color="transparent",
+            hover_color=C_TEAL_SOFT,
+            text_color=C_MUTED,
+            command=self._select_all,
+        )
+        self.select_all_btn.pack(side="left", padx=(6, 0))
+        self.clear_sel_btn = ctk.CTkButton(
+            left_tools,
+            text=t("clear_sel"),
+            height=30,
+            width=76,
+            state="disabled",
+            font=self._f_small,
+            fg_color="transparent",
+            hover_color=C_TEAL_SOFT,
+            text_color=C_MUTED,
+            command=self._clear_selection,
+        )
+        self.clear_sel_btn.pack(side="left")
+
+        right_tools = ctk.CTkFrame(toolbar, fg_color="transparent")
+        right_tools.grid(row=0, column=1, sticky="e")
+        self.sort_label = ctk.CTkLabel(right_tools, text=t("sort_by"), font=self._f_small, text_color=C_MUTED)
+        self.sort_label.pack(side="left", padx=(0, 4))
+        self.sort_menu = ctk.CTkOptionMenu(
+            right_tools,
+            values=[t("sort_time"), t("sort_score"), t("sort_faces")],
+            width=100,
+            height=28,
+            font=self._f_small,
+            fg_color=C_PANEL_2,
+            button_color=C_TEAL,
+            button_hover_color=C_TEAL_HOVER,
+            dropdown_fg_color=C_PANEL,
+            command=self._on_sort_menu,
+        )
+        self.sort_menu.set(t("sort_time"))
+        self.sort_menu.pack(side="left")
+        self.hide_dark_chk = ctk.CTkCheckBox(
+            right_tools,
+            text=t("hide_dark"),
+            variable=self.hide_dark_var,
+            font=self._f_small,
+            text_color=C_MUTED,
+            fg_color=C_TEAL,
+            hover_color=C_TEAL_HOVER,
+            border_color=C_BORDER,
+            command=self._refilter_preview,
+            width=100,
+        )
+        self.hide_dark_chk.pack(side="left", padx=(10, 0))
+        self.hide_blur_chk = ctk.CTkCheckBox(
+            right_tools,
+            text=t("hide_blur"),
+            variable=self.hide_blur_var,
+            font=self._f_small,
+            text_color=C_MUTED,
+            fg_color=C_TEAL,
+            hover_color=C_TEAL_HOVER,
+            border_color=C_BORDER,
+            command=self._refilter_preview,
+            width=100,
+        )
+        self.hide_blur_chk.pack(side="left", padx=(6, 0))
+        self.sel_count_label = ctk.CTkLabel(
+            right_tools, text=t("no_results"), font=self._f_small, text_color=C_MUTED
+        )
+        self.sel_count_label.pack(side="left", padx=(12, 0))
+
+        # --- Status ---
+        status_row = ctk.CTkFrame(self.body, fg_color="transparent")
+        status_row.grid(row=2, column=0, sticky="ew", padx=24, pady=(10, 0))
+        status_row.grid_columnconfigure(0, weight=1)
+        self.status_label = ctk.CTkLabel(
+            status_row, text=t("ready"), font=self._f_body, text_color=C_MUTED, anchor="w"
+        )
+        self.status_label.grid(row=0, column=0, sticky="ew")
+        self.tip_bar = ctk.CTkLabel(
+            status_row, text=t("tip_bar"), font=self._f_small, text_color=C_MUTED, anchor="e"
+        )
+        self.tip_bar.grid(row=0, column=1, sticky="e", padx=(12, 0))
+        self.progress = ctk.CTkProgressBar(
+            status_row, height=8, progress_color=C_TEAL, fg_color=C_BORDER, corner_radius=999
+        )
+        self.progress.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        self.progress.set(0)
+
+        # --- Hero video (fixed height so it never crushes the filmstrip) ---
+        self.video_pane = VideoPreviewPane(self.body, on_capture=self._on_manual_capture)
+        self.video_pane.configure(height=460)
+        self.video_pane.grid(row=3, column=0, sticky="ew", padx=24, pady=(14, 12))
+        self.video_pane.grid_propagate(False)
+
+        # --- Filmstrip ---
+        strip_wrap = ctk.CTkFrame(
+            self.body, fg_color=C_PANEL, corner_radius=16, border_width=1, border_color=C_BORDER, height=200
+        )
+        strip_wrap.grid(row=4, column=0, sticky="ew", padx=24, pady=(0, 28))
+        strip_wrap.grid_propagate(False)
+        strip_wrap.grid_columnconfigure(0, weight=1)
+        strip_wrap.grid_rowconfigure(1, weight=1)
+
+        strip_head = ctk.CTkFrame(strip_wrap, fg_color="transparent")
+        strip_head.grid(row=0, column=0, sticky="ew", padx=16, pady=(12, 4))
+        img_ico = self._keep(_icon("images", "teal", (16, 16)))
+        self.preview_heading = ctk.CTkLabel(
+            strip_head,
+            text=f"  {t('filmstrip')}",
+            image=img_ico,
+            compound="left",
+            font=self._f_h2,
+            text_color=C_TEXT,
+        )
+        self.preview_heading.pack(side="left")
+
+        self.preview_scroll = ctk.CTkScrollableFrame(
+            strip_wrap,
+            fg_color="transparent",
+            orientation="horizontal",
+            height=140,
+            scrollbar_button_color=C_BORDER,
+            scrollbar_button_hover_color=C_TEAL,
+        )
+        self.preview_scroll.grid(row=1, column=0, sticky="ew", padx=10, pady=(0, 12))
+
+        self.preview_empty = ctk.CTkLabel(
+            self.preview_scroll,
+            text=t("filmstrip_empty"),
+            font=self._f_small,
+            text_color=C_MUTED,
+        )
+        self.preview_empty.pack(side="left", padx=18, pady=36)
+
+        # Tips aliases (legacy helpers)
+        self.tips_row = ctk.CTkFrame(self, fg_color="transparent")
+        self.controls_scroll = self.tips_row
+        self._traced_vars: set[int] = set()
+
+        # Settings panel created once (withdrawn) so vars/widgets stay stable
+        self._ensure_settings_panel()
+
+    def _ensure_settings_panel(self) -> None:
+        if self._settings_win is not None:
+            try:
+                if self._settings_win.winfo_exists():
+                    return
+            except Exception:
+                pass
+
+        win = ctk.CTkToplevel(self)
+        win.title(t("settings_panel_title"))
+        win.geometry("560x640")
+        win.minsize(420, 480)
+        win.configure(fg_color=C_BG)
+        win.transient(self)
+        _apply_window_icon(win)
+        win.withdraw()
+        win.grid_columnconfigure(0, weight=1)
+        win.grid_rowconfigure(1, weight=1)
+
+        head = ctk.CTkFrame(win, fg_color="transparent")
+        head.grid(row=0, column=0, sticky="ew", padx=16, pady=(14, 4))
+        self._settings_title_lbl = ctk.CTkLabel(
+            head, text=t("settings_panel_title"), font=self._f_h2, text_color=C_TEXT
+        )
+        self._settings_title_lbl.pack(side="left")
+        self._settings_done_btn = ctk.CTkButton(
+            head,
+            text=t("settings_done"),
+            width=88,
+            height=30,
+            fg_color=C_TEAL,
+            hover_color=C_TEAL_HOVER,
+            text_color=C_STAR,
+            corner_radius=999,
+            command=win.withdraw,
+        )
+        self._settings_done_btn.pack(side="right")
+
+        scroll = ctk.CTkScrollableFrame(win, fg_color="transparent")
+        scroll.grid(row=1, column=0, sticky="nsew", padx=12, pady=(0, 12))
+        scroll.grid_columnconfigure(0, weight=1)
+        host = ctk.CTkFrame(scroll, fg_color="transparent")
+        host.grid(row=0, column=0, sticky="ew")
+        host.grid_columnconfigure(0, weight=1)
+        self._populate_settings_host(host)
+
+        win.protocol("WM_DELETE_WINDOW", win.withdraw)
+        self._settings_win = win
+
+    def _toggle_settings_panel(self) -> None:
+        self._ensure_settings_panel()
+        win = self._settings_win
+        if win is None:
+            return
+        try:
+            if win.state() == "withdrawn":
+                win.deiconify()
+                win.lift()
+                win.focus_force()
+            else:
+                win.withdraw()
+        except Exception:
+            self._settings_win = None
+            self._ensure_settings_panel()
+            if self._settings_win is not None:
+                self._settings_win.deiconify()
+
+    def _populate_settings_host(self, host: ctk.CTkFrame) -> None:
+        self._setting_labels.clear()
+        self._switch_labels.clear()
+
+        settings = ctk.CTkFrame(host, fg_color=C_PANEL, corner_radius=14, border_width=1, border_color=C_BORDER)
+        settings.grid(row=0, column=0, sticky="ew", padx=4, pady=4)
+        for col in range(2):
+            settings.grid_columnconfigure(col, weight=1)
         self._setting(settings, 0, "candidates", "candidates_hint", self.top_var)
         self._setting(settings, 1, "sample_every", "sample_hint", self.every_var)
-        self._setting(settings, 2, "min_gap", "min_gap_hint", self.gap_var)
 
-        fmt = ctk.CTkFrame(settings, fg_color="transparent")
-        fmt.grid(row=0, column=3, padx=14, pady=14, sticky="nsew")
+        settings2 = ctk.CTkFrame(host, fg_color=C_PANEL, corner_radius=14, border_width=1, border_color=C_BORDER)
+        settings2.grid(row=1, column=0, sticky="ew", padx=4, pady=4)
+        for col in range(2):
+            settings2.grid_columnconfigure(col, weight=1)
+        self._setting(settings2, 0, "min_gap", "min_gap_hint", self.gap_var)
+        fmt = ctk.CTkFrame(settings2, fg_color="transparent")
+        fmt.grid(row=0, column=1, padx=14, pady=14, sticky="nsew")
         self.fmt_title = ctk.CTkLabel(fmt, text=t("save_format"), font=self._f_h2, text_color=C_TEXT)
         self.fmt_title.pack(anchor="w")
-        self.fmt_hint = ctk.CTkLabel(
-            fmt, text=t("save_format_hint"), font=self._f_small, text_color=C_MUTED
-        )
+        self.fmt_hint = ctk.CTkLabel(fmt, text=t("save_format_hint"), font=self._f_small, text_color=C_MUTED)
         self.fmt_hint.pack(anchor="w", pady=(0, 8))
         self.fmt_segment = ctk.CTkSegmentedButton(
             fmt,
@@ -595,25 +931,17 @@ class DarklyraApp(ctk.CTk):
         self.fmt_segment.set(self.format_var.get())
         self.fmt_segment.pack(anchor="w", fill="x")
 
-        # Filters
-        filters = ctk.CTkFrame(
-            self, fg_color=C_PANEL, corner_radius=18, border_width=1, border_color=C_BORDER
-        )
-        filters.grid(row=3, column=0, sticky="ew", padx=28, pady=4)
+        filters = ctk.CTkFrame(host, fg_color=C_PANEL, corner_radius=14, border_width=1, border_color=C_BORDER)
+        filters.grid(row=2, column=0, sticky="ew", padx=4, pady=4)
         for c in range(3):
             filters.grid_columnconfigure(c, weight=1)
-
-        self._switch_labels: list[tuple[ctk.CTkLabel, ctk.CTkLabel, str, str]] = []
         self._switch_card(filters, 0, "scan-face", "prefer_faces", "prefer_faces_hint", self.prefer_faces_var)
         self._switch_card(filters, 1, "moon", "exclude_dark", "exclude_dark_hint", self.exclude_dark_var)
         self._switch_card(filters, 2, "sparkles", "exclude_blur", "exclude_blur_hint", self.exclude_blur_var)
 
-        # Export extras
-        export = ctk.CTkFrame(
-            self, fg_color=C_PANEL, corner_radius=18, border_width=1, border_color=C_BORDER
-        )
-        export.grid(row=4, column=0, sticky="ew", padx=28, pady=4)
-        for c in range(5):
+        export = ctk.CTkFrame(host, fg_color=C_PANEL, corner_radius=14, border_width=1, border_color=C_BORDER)
+        export.grid(row=3, column=0, sticky="ew", padx=4, pady=4)
+        for c in range(3):
             export.grid_columnconfigure(c, weight=1)
 
         crop_box = ctk.CTkFrame(export, fg_color="transparent")
@@ -633,7 +961,7 @@ class DarklyraApp(ctk.CTk):
             unselected_hover_color=C_BORDER,
             text_color=C_TEXT,
         )
-        self.crop_segment.set("original")
+        self.crop_segment.set(self.crop_var.get() if self.crop_var.get() in ASPECT_PRESETS else "original")
         self.crop_segment.pack(anchor="w", fill="x")
 
         resize_box = ctk.CTkFrame(export, fg_color="transparent")
@@ -657,7 +985,7 @@ class DarklyraApp(ctk.CTk):
             unselected_hover_color=C_BORDER,
             text_color=C_TEXT,
         )
-        self.resize_segment.set("100%")
+        self.resize_segment.set(self.resize_var.get() if self.resize_var.get() in RESIZE_PRESETS else "100%")
         self.resize_segment.pack(anchor="w", fill="x")
 
         ts_box = ctk.CTkFrame(export, fg_color="transparent")
@@ -675,248 +1003,12 @@ class DarklyraApp(ctk.CTk):
             text="",
             variable=self.timestamp_var,
             progress_color=C_TEAL,
-            button_color="#FFFFFF",
-            button_hover_color=C_TEAL_SOFT,
+            button_color=C_STAR,
+            button_hover_color=C_TEAL_HOVER,
             fg_color=C_BORDER,
             command=self._persist_settings,
         )
         self.ts_switch.pack(anchor="w")
-
-        adj = ctk.CTkFrame(export, fg_color="transparent")
-        adj.grid(row=0, column=3, columnspan=2, padx=12, pady=12, sticky="nsew")
-        self.adj_title = ctk.CTkLabel(adj, text=t("adjust_title"), font=self._f_h2, text_color=C_TEXT)
-        self.adj_title.pack(anchor="w")
-        self.adj_hint = ctk.CTkLabel(adj, text=t("adjust_hint"), font=self._f_small, text_color=C_MUTED)
-        self.adj_hint.pack(anchor="w", pady=(0, 4))
-        self._slider_labels: list[tuple[ctk.CTkLabel, str]] = []
-        for key, var in (
-            ("brightness", self.brightness_var),
-            ("contrast", self.contrast_var),
-            ("sharpen", self.sharpen_var),
-        ):
-            row = ctk.CTkFrame(adj, fg_color="transparent")
-            row.pack(fill="x", pady=1)
-            lbl = ctk.CTkLabel(row, text=t(key), font=self._f_small, text_color=C_MUTED, width=78, anchor="w")
-            lbl.pack(side="left")
-            self._slider_labels.append((lbl, key))
-            lo, hi = (0, 100) if key == "sharpen" else (-50, 50)
-            ctk.CTkSlider(
-                row,
-                from_=lo,
-                to=hi,
-                variable=var,
-                width=160,
-                progress_color=C_TEAL,
-                button_color=C_TEAL,
-                button_hover_color=C_TEAL_HOVER,
-                command=lambda _v: self._persist_settings(),
-            ).pack(side="left", fill="x", expand=True, padx=(4, 0))
-
-        # Workspace
-        work = ctk.CTkFrame(self, fg_color="transparent")
-        work.grid(row=5, column=0, sticky="nsew", padx=28, pady=(8, 6))
-        work.grid_columnconfigure(0, weight=1)
-        work.grid_rowconfigure(2, weight=1)
-
-        btn_row = ctk.CTkFrame(work, fg_color="transparent")
-        btn_row.grid(row=0, column=0, sticky="ew")
-
-        play_ico = self._keep(_icon("scan-search", "white", (18, 18)))
-        self.run_btn = ctk.CTkButton(
-            btn_row,
-            text=t("find_sharp"),
-            image=play_ico,
-            compound="left",
-            height=44,
-            font=self._f_btn,
-            fg_color=C_TEAL,
-            hover_color=C_TEAL_HOVER,
-            text_color="#FFFFFF",
-            corner_radius=12,
-            command=self._start_extract,
-        )
-        self.run_btn.pack(side="left")
-
-        save_ico = self._keep(_icon("folder-open", "white", (16, 16)))
-        self.save_btn = ctk.CTkButton(
-            btn_row,
-            text=t("save_selected"),
-            image=save_ico,
-            compound="left",
-            height=44,
-            width=150,
-            state="disabled",
-            font=self._f_body,
-            fg_color=C_TEAL_DEEP,
-            hover_color=C_TEAL,
-            text_color="#FFFFFF",
-            corner_radius=12,
-            command=self._save_selected,
-        )
-        self.save_btn.pack(side="left", padx=(8, 0))
-
-        grid_ico = self._keep(_icon("layout-grid", "teal", (16, 16)))
-        self.collage_btn = ctk.CTkButton(
-            btn_row,
-            text=t("collage"),
-            image=grid_ico,
-            compound="left",
-            height=44,
-            width=110,
-            state="disabled",
-            font=self._f_body,
-            fg_color=C_PANEL,
-            hover_color=C_TEAL_SOFT,
-            text_color=C_TEAL_DEEP,
-            border_width=1,
-            border_color=C_BORDER,
-            corner_radius=12,
-            command=self._make_collage,
-        )
-        self.collage_btn.pack(side="left", padx=(8, 0))
-
-        self.select_all_btn = ctk.CTkButton(
-            btn_row,
-            text=t("select_all"),
-            height=44,
-            width=100,
-            state="disabled",
-            font=self._f_body,
-            fg_color="transparent",
-            hover_color=C_TEAL_SOFT,
-            text_color=C_MUTED,
-            command=self._select_all,
-        )
-        self.select_all_btn.pack(side="left", padx=(4, 0))
-
-        self.clear_sel_btn = ctk.CTkButton(
-            btn_row,
-            text=t("clear_sel"),
-            height=44,
-            width=90,
-            state="disabled",
-            font=self._f_body,
-            fg_color="transparent",
-            hover_color=C_TEAL_SOFT,
-            text_color=C_MUTED,
-            command=self._clear_selection,
-        )
-        self.clear_sel_btn.pack(side="left")
-
-        self.scrub_btn = ctk.CTkButton(
-            btn_row,
-            text=t("scrub"),
-            height=44,
-            width=100,
-            font=self._f_body,
-            fg_color=C_PANEL,
-            hover_color=C_TEAL_SOFT,
-            text_color=C_TEAL_DEEP,
-            border_width=1,
-            border_color=C_BORDER,
-            corner_radius=12,
-            command=self._open_scrub,
-        )
-        self.scrub_btn.pack(side="right")
-
-        status_row = ctk.CTkFrame(work, fg_color="transparent")
-        status_row.grid(row=1, column=0, sticky="ew", pady=(10, 0))
-        status_row.grid_columnconfigure(0, weight=1)
-        self.status_label = ctk.CTkLabel(
-            status_row,
-            text=t("ready"),
-            font=self._f_body,
-            text_color=C_MUTED,
-            anchor="w",
-        )
-        self.status_label.grid(row=0, column=0, sticky="ew")
-        self.progress = ctk.CTkProgressBar(
-            status_row, height=10, progress_color=C_TEAL, fg_color=C_BORDER, corner_radius=999
-        )
-        self.progress.grid(row=1, column=0, sticky="ew", pady=(8, 0))
-        self.progress.set(0)
-
-        preview_wrap = ctk.CTkFrame(
-            work, fg_color=C_PANEL, corner_radius=18, border_width=1, border_color=C_BORDER
-        )
-        preview_wrap.grid(row=2, column=0, sticky="nsew", pady=(12, 0))
-        preview_wrap.grid_columnconfigure(0, weight=1)
-        preview_wrap.grid_rowconfigure(1, weight=1)
-
-        head = ctk.CTkFrame(preview_wrap, fg_color="transparent")
-        head.grid(row=0, column=0, sticky="ew", padx=18, pady=(14, 4))
-        img_ico = self._keep(_icon("images", "teal", (18, 18)))
-        self.preview_heading = ctk.CTkLabel(
-            head,
-            text=f"  {t('preview')}",
-            image=img_ico,
-            compound="left",
-            font=self._f_h2,
-            text_color=C_TEXT,
-        )
-        self.preview_heading.pack(side="left")
-
-        self.sort_label = ctk.CTkLabel(head, text=t("sort_by"), font=self._f_small, text_color=C_MUTED)
-        self.sort_label.pack(side="left", padx=(18, 6))
-        self.sort_menu = ctk.CTkOptionMenu(
-            head,
-            values=[t("sort_score"), t("sort_time"), t("sort_faces")],
-            width=110,
-            height=28,
-            font=self._f_small,
-            fg_color=C_PANEL_2,
-            button_color=C_TEAL,
-            button_hover_color=C_TEAL_HOVER,
-            dropdown_fg_color=C_PANEL,
-            command=self._on_sort_menu,
-        )
-        self.sort_menu.set(t("sort_score"))
-        self.sort_menu.pack(side="left")
-
-        self.hide_dark_chk = ctk.CTkCheckBox(
-            head,
-            text=t("hide_dark"),
-            variable=self.hide_dark_var,
-            font=self._f_small,
-            text_color=C_MUTED,
-            fg_color=C_TEAL,
-            hover_color=C_TEAL_HOVER,
-            border_color=C_BORDER,
-            command=self._refilter_preview,
-            width=110,
-        )
-        self.hide_dark_chk.pack(side="left", padx=(12, 0))
-        self.hide_blur_chk = ctk.CTkCheckBox(
-            head,
-            text=t("hide_blur"),
-            variable=self.hide_blur_var,
-            font=self._f_small,
-            text_color=C_MUTED,
-            fg_color=C_TEAL,
-            hover_color=C_TEAL_HOVER,
-            border_color=C_BORDER,
-            command=self._refilter_preview,
-            width=110,
-        )
-        self.hide_blur_chk.pack(side="left", padx=(8, 0))
-
-        self.sel_count_label = ctk.CTkLabel(
-            head, text=t("no_results"), font=self._f_small, text_color=C_MUTED
-        )
-        self.sel_count_label.pack(side="right")
-
-        self.preview_scroll = ctk.CTkScrollableFrame(preview_wrap, fg_color="transparent")
-        self.preview_scroll.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 12))
-        self._apply_preview_columns(self._preview_cols)
-
-        self.preview_empty = ctk.CTkLabel(
-            self.preview_scroll,
-            text=t("no_preview"),
-            font=self._f_body,
-            text_color=C_MUTED,
-            justify="center",
-        )
-        self.preview_empty.grid(row=0, column=0, columnspan=8, pady=48)
 
     def _build_menubar(self) -> None:
         menubar = tk.Menu(self)
@@ -946,6 +1038,8 @@ class DarklyraApp(ctk.CTk):
         menubar.add_cascade(label=t("menu_language"), menu=lang_menu)
 
         help_menu = tk.Menu(menubar, tearoff=0)
+        help_menu.add_command(label=t("menu_howto"), command=self._show_howto)
+        help_menu.add_separator()
         help_menu.add_command(label=t("menu_about"), command=self._show_about)
         help_menu.add_command(label=t("menu_updates"), command=self._check_updates)
         help_menu.add_separator()
@@ -975,21 +1069,31 @@ class DarklyraApp(ctk.CTk):
     def _apply_language(self) -> None:
         self.title(f"{t('app_title')}  ·  v{APP_VERSION}")
         self.title_label.configure(text=t("app_title"))
+        self.howto_btn.configure(text=t("menu_howto"))
         self.refresh_btn.configure(text=t("video_new"))
         self.browse_btn.configure(text=t("browse"))
+        self.settings_btn.configure(text=t("settings_btn"))
         self.video_entry.configure(placeholder_text=t("drop_placeholder"))
-        self.fmt_title.configure(text=t("save_format"))
-        self.fmt_hint.configure(text=t("save_format_hint"))
-        self.crop_title.configure(text=t("crop_aspect"))
-        self.crop_hint.configure(text=t("crop_hint"))
-        self.resize_title.configure(text=t("resize_export"))
-        self.resize_hint.configure(text=t("resize_hint"))
-        self.ts_title.configure(text=t("timestamp_overlay"))
-        self.ts_hint.configure(text=t("timestamp_hint"))
-        self.adj_title.configure(text=t("adjust_title"))
-        self.adj_hint.configure(text=t("adjust_hint"))
-        for lbl, key in self._slider_labels:
-            lbl.configure(text=t(key))
+        if hasattr(self, "tip_bar"):
+            if not self.video_path and not self._result_paths:
+                self.tip_bar.configure(text=t("tip_bar"))
+        if hasattr(self, "fmt_title"):
+            self.fmt_title.configure(text=t("save_format"))
+            self.fmt_hint.configure(text=t("save_format_hint"))
+            self.crop_title.configure(text=t("crop_aspect"))
+            self.crop_hint.configure(text=t("crop_hint"))
+            self.resize_title.configure(text=t("resize_export"))
+            self.resize_hint.configure(text=t("resize_hint"))
+            self.ts_title.configure(text=t("timestamp_overlay"))
+            self.ts_hint.configure(text=t("timestamp_hint"))
+        if hasattr(self, "_settings_title_lbl"):
+            self._settings_title_lbl.configure(text=t("settings_panel_title"))
+            self._settings_done_btn.configure(text=t("settings_done"))
+            try:
+                self._settings_win.title(t("settings_panel_title"))  # type: ignore[union-attr]
+            except Exception:
+                pass
+        self.video_pane.apply_language()
         for title_lbl, hint_lbl, title_key, hint_key in self._setting_labels:
             title_lbl.configure(text=t(title_key))
             hint_lbl.configure(text=t(hint_key))
@@ -1004,27 +1108,62 @@ class DarklyraApp(ctk.CTk):
         self.collage_btn.configure(text=t("collage"))
         self.select_all_btn.configure(text=t("select_all"))
         self.clear_sel_btn.configure(text=t("clear_sel"))
-        self.scrub_btn.configure(text=t("scrub"))
-        self.preview_heading.configure(text=f"  {t('preview')}")
+        self.preview_heading.configure(text=f"  {t('filmstrip')}")
         self.sort_label.configure(text=t("sort_by"))
-        sort_map = {"score": t("sort_score"), "time": t("sort_time"), "faces": t("sort_faces")}
+        sort_map = {"time": t("sort_time"), "score": t("sort_score"), "faces": t("sort_faces")}
         self.sort_menu.configure(values=list(sort_map.values()))
-        self.sort_menu.set(sort_map.get(self.sort_var.get(), t("sort_score")))
+        self.sort_menu.set(sort_map.get(self.sort_var.get(), t("sort_time")))
         self.hide_dark_chk.configure(text=t("hide_dark"))
         self.hide_blur_chk.configure(text=t("hide_blur"))
         self._update_sel_label()
         if hasattr(self, "preview_empty") and self.preview_empty.winfo_exists():
             try:
-                current = self.preview_empty.cget("text")
-                if current in ("Belum ada preview.", "No preview yet.", t("no_preview")):
-                    self.preview_empty.configure(text=t("no_preview"))
-                elif not self._result_paths:
-                    self.preview_empty.configure(text=t("scanning") if self._busy else t("no_preview"))
+                if not self._result_paths:
+                    empty = t("scanning") if self._busy else t("filmstrip_empty")
+                    self.preview_empty.configure(text=empty)
             except Exception:
                 pass
         if not self.video_path and not self._busy and not self._result_paths:
             self.status_label.configure(text=t("ready"))
         self._build_menubar()
+
+    def _show_howto(self) -> None:
+        top = ctk.CTkToplevel(self)
+        top.title(t("howto_title"))
+        top.geometry("520x420")
+        top.minsize(420, 320)
+        top.configure(fg_color=C_BG)
+        top.transient(self)
+        _apply_window_icon(top)
+        head = ctk.CTkLabel(
+            top, text=t("howto_title"), font=self._f_h2, text_color=C_TEAL_DEEP, anchor="w"
+        )
+        head.pack(fill="x", padx=18, pady=(16, 8))
+        box = ctk.CTkTextbox(
+            top,
+            wrap="word",
+            font=self._f_body,
+            fg_color=C_PANEL,
+            text_color=C_TEXT,
+            border_width=1,
+            border_color=C_BORDER,
+            corner_radius=12,
+        )
+        box.pack(fill="both", expand=True, padx=18, pady=(0, 12))
+        box.insert("1.0", t("howto_body"))
+        box.configure(state="disabled")
+        ctk.CTkButton(
+            top,
+            text="OK",
+            width=88,
+            height=32,
+            fg_color=C_TEAL,
+            hover_color=C_TEAL_HOVER,
+            text_color=C_STAR,
+            corner_radius=999,
+            command=top.destroy,
+        ).pack(pady=(0, 16))
+        top.after(40, top.lift)
 
     def _show_about(self) -> None:
         messagebox.showinfo(
@@ -1037,6 +1176,18 @@ class DarklyraApp(ctk.CTk):
             ),
             parent=self,
         )
+
+    def _set_tips_visible(self, visible: bool) -> None:
+        try:
+            if hasattr(self, "tip_bar"):
+                self.tip_bar.configure(text=t("tip_bar") if visible else "")
+        except Exception:
+            pass
+        self._controls_compact = not visible
+
+    def _sync_controls_height(self) -> None:
+        """No-op — Layout C keeps video hero; settings live in a panel."""
+        self._controls_height_job = None
 
     def _show_license(self) -> None:
         for base in (
@@ -1057,6 +1208,7 @@ class DarklyraApp(ctk.CTk):
                 top.title(t("license_title"))
                 top.geometry("560x420")
                 top.transient(self)
+                _apply_window_icon(top)
                 box = ctk.CTkTextbox(top, wrap="word", font=self._f_small)
                 box.pack(fill="both", expand=True, padx=12, pady=12)
                 box.insert("1.0", text)
@@ -1175,7 +1327,12 @@ class DarklyraApp(ctk.CTk):
             text_color=C_TEXT,
         ).pack(anchor="w", fill="x")
         self._setting_labels.append((title_lbl, hint_lbl, title_key, hint_key))
-        variable.trace_add("write", lambda *_: self._persist_settings())
+        vid = id(variable)
+        if not hasattr(self, "_traced_vars"):
+            self._traced_vars = set()
+        if vid not in self._traced_vars:
+            self._traced_vars.add(vid)
+            variable.trace_add("write", lambda *_: self._persist_settings())
 
     def _switch_card(
         self,
@@ -1200,8 +1357,8 @@ class DarklyraApp(ctk.CTk):
             text="",
             variable=variable,
             progress_color=C_TEAL,
-            button_color="#FFFFFF",
-            button_hover_color=C_TEAL_SOFT,
+            button_color=C_STAR,
+            button_hover_color=C_TEAL_HOVER,
             fg_color=C_BORDER,
             command=self._persist_settings,
         ).pack(anchor="w", pady=(8, 2))
@@ -1234,7 +1391,7 @@ class DarklyraApp(ctk.CTk):
             "Wajah": "faces",
             "Faces": "faces",
         }
-        self.sort_var.set(mapping.get(value, "score"))
+        self.sort_var.set(mapping.get(value, "time"))
         self._refilter_preview()
 
     def _apply_saved_settings(self) -> None:
@@ -1262,13 +1419,6 @@ class DarklyraApp(ctk.CTk):
                 self.resize_segment.set(str(s["resize"]))
             if "timestamp" in s:
                 self.timestamp_var.set(bool(s["timestamp"]))
-            for key, var in (
-                ("brightness", self.brightness_var),
-                ("contrast", self.contrast_var),
-                ("sharpen", self.sharpen_var),
-            ):
-                if key in s:
-                    var.set(float(s[key]))
             if "prefer_faces" in s:
                 self.prefer_faces_var.set(bool(s["prefer_faces"]))
             if "exclude_dark" in s:
@@ -1293,9 +1443,6 @@ class DarklyraApp(ctk.CTk):
                 "crop": self.crop_var.get(),
                 "resize": self.resize_var.get(),
                 "timestamp": bool(self.timestamp_var.get()),
-                "brightness": float(self.brightness_var.get()),
-                "contrast": float(self.contrast_var.get()),
-                "sharpen": float(self.sharpen_var.get()),
                 "prefer_faces": bool(self.prefer_faces_var.get()),
                 "exclude_dark": bool(self.exclude_dark_var.get()),
                 "exclude_blur": bool(self.exclude_blur_var.get()),
@@ -1313,8 +1460,26 @@ class DarklyraApp(ctk.CTk):
 
     def _on_close(self) -> None:
         self._persist_settings()
+        try:
+            self.video_pane.close_fullscreen()
+            self.video_pane.clear()
+        except Exception:
+            pass
+        try:
+            if self._settings_win is not None and self._settings_win.winfo_exists():
+                self._settings_win.destroy()
+        except Exception:
+            pass
         self._cleanup_temps()
         self.destroy()
+
+    def _ensure_temp(self) -> Path:
+        if self._temp_dir is None:
+            temp_dir = Path(tempfile.mkdtemp(prefix="darklyra_"))
+            self._temp_dirs.append(temp_dir)
+            self._temp_dir = temp_dir
+        self.video_pane.set_temp_dir(self._temp_dir)
+        return self._temp_dir
 
     def _refresh_session(self) -> None:
         if self._busy:
@@ -1325,48 +1490,29 @@ class DarklyraApp(ctk.CTk):
         self.video_entry.delete(0, "end")
         self.video_entry.configure(state="readonly")
         self._clear_preview()
+        self.video_pane.clear()
         self._cleanup_temps()
         self._temp_dir = None
+        self.video_pane.set_temp_dir(None)
         self._progress_target = 0.0
         self._progress_display = 0.0
         self.progress.set(0)
         self.drop_zone.configure(border_color=C_BORDER)
         self.status_label.configure(text=t("ready_new"))
+        self._set_tips_visible(True)
         self.after(80, lambda: self._pulse_border(0))
 
     # -------------------------------------------------------------- resize
     def _apply_preview_columns(self, cols: int) -> None:
         self._preview_cols = max(PREVIEW_COLS_MIN, cols)
-        for c in range(12):
-            self.preview_scroll.grid_columnconfigure(c, weight=1 if c < self._preview_cols else 0)
 
     def _on_resize(self, event: tk.Event) -> None:
         if event.widget is not self:
             return
-        w = max(event.width, 1)
-        cols = 3 if w < 900 else 4 if w < 1100 else 5 if w < 1400 else 6
-        if cols == self._preview_cols:
-            return
-        self._preview_cols = cols
-        if self._resize_job is not None:
-            try:
-                self.after_cancel(self._resize_job)
-            except Exception:
-                pass
-        self._resize_job = self.after(180, self._reflow_preview)
+        # Filmstrip is horizontal — no column reflow needed
 
     def _reflow_preview(self) -> None:
         self._resize_job = None
-        self._apply_preview_columns(self._preview_cols)
-        if not self._card_widgets:
-            return
-        # Re-grid existing cards only — no destroy (avoids maximize glitch)
-        for i, path in enumerate(self._result_paths):
-            card = self._card_widgets.get(path)
-            if card is None:
-                continue
-            row, col = divmod(i, self._preview_cols)
-            card.grid(row=row, column=col, padx=8, pady=8, sticky="nsew")
 
     def _pulse_border(self, step: int) -> None:
         if self.video_path or self._busy:
@@ -1427,6 +1573,7 @@ class DarklyraApp(ctk.CTk):
         self.drop_zone.configure(border_color=C_TEAL)
         self.status_label.configure(text=t("status_ready_named", name=self.video_path.name))
         self._progress_target = 0.0
+        self._ensure_temp()
         try:
             import cv2
 
@@ -1439,6 +1586,10 @@ class DarklyraApp(ctk.CTk):
             cap.release()
         except Exception:
             pass
+        self.video_pane.load(
+            self.video_path, fps=self._last_fps, duration=self._last_duration
+        )
+        self._set_tips_visible(False)
 
     def _browse_video(self) -> None:
         path = filedialog.askopenfilename(
@@ -1471,6 +1622,7 @@ class DarklyraApp(ctk.CTk):
 
         self._persist_settings()
         self._busy = True
+        self.video_pane.set_busy(True)
         self.run_btn.configure(state="disabled", text=t("scanning"))
         for btn in (self.save_btn, self.collage_btn, self.select_all_btn, self.clear_sel_btn):
             btn.configure(state="disabled")
@@ -1478,10 +1630,11 @@ class DarklyraApp(ctk.CTk):
         self.status_label.configure(text=t("scanning_status"))
         self._clear_preview()
 
-        # Temp only — nothing written next to the video
+        # Fresh temp for this scan — nothing written next to the video
         temp_dir = Path(tempfile.mkdtemp(prefix="darklyra_"))
         self._temp_dirs.append(temp_dir)
         self._temp_dir = temp_dir
+        self.video_pane.set_temp_dir(temp_dir)
 
         kwargs = dict(
             video=self.video_path,
@@ -1517,9 +1670,16 @@ class DarklyraApp(ctk.CTk):
     def _ui_progress(self, frac: float, message: str) -> None:
         self._progress_target = max(0.0, min(1.0, frac))
         self.status_label.configure(text=message)
+        match = self._progress_time_re.search(message or "")
+        if match:
+            try:
+                self.video_pane.seek_time(float(match.group(1)), soft=True)
+            except Exception:
+                pass
 
     def _on_success(self, result: ExtractResult) -> None:
         self._busy = False
+        self.video_pane.set_busy(False)
         self.run_btn.configure(state="normal", text=t("find_sharp"))
         self._progress_target = 1.0
         self._last_fps = result.fps or 30.0
@@ -1529,30 +1689,36 @@ class DarklyraApp(ctk.CTk):
             text=t("preview_ready", n=len(result.saved_paths), extra=extra)
         )
         winners = list(result.winners)
+        # Pair by time order (export now writes chronologically)
         items: list[tuple[Path, ScoredFrame | None]] = []
         for i, path in enumerate(result.saved_paths):
             meta = winners[i] if i < len(winners) else None
             items.append((path, meta))
         self._all_items = items
+        self._set_tips_visible(False)
         self._refilter_preview(animate=True)
+        if winners:
+            self.video_pane.seek_time(winners[0].time_sec)
 
     def _on_error(self, message: str) -> None:
         self._busy = False
+        self.video_pane.set_busy(False)
         self.run_btn.configure(state="normal", text=t("find_sharp"))
         self._progress_target = 0.0
         self.status_label.configure(text=t("failed"))
         messagebox.showerror(APP_TITLE, message)
 
     def _selected_sorted(self) -> list[Path]:
-        return sorted(self._selected, key=lambda p: p.name)
+        def _key(p: Path) -> float:
+            meta = self._result_meta.get(p)
+            return meta.time_sec if meta else 0.0
+
+        return sorted(self._selected, key=_key)
 
     def _export_options(self) -> dict:
         return {
             "crop_key": self.crop_var.get(),
             "resize_key": self.resize_var.get(),
-            "brightness": float(self.brightness_var.get()),
-            "contrast": float(self.contrast_var.get()),
-            "sharpen": float(self.sharpen_var.get()),
         }
 
     def _save_selected(self) -> None:
@@ -1670,59 +1836,34 @@ class DarklyraApp(ctk.CTk):
         self._selected.clear()
         self._card_widgets.clear()
         self._update_sel_label()
-        empty_text = t("scanning") if self._busy else t("no_preview")
+        if not self._busy:
+            self._set_tips_visible(True)
+        empty_text = t("scanning") if self._busy else t("filmstrip_empty")
         self.preview_empty = ctk.CTkLabel(
-            self.preview_scroll, text=empty_text, font=self._f_body, text_color=C_MUTED
+            self.preview_scroll, text=empty_text, font=self._f_small, text_color=C_MUTED
         )
-        self.preview_empty.grid(row=0, column=0, columnspan=8, pady=48)
+        self.preview_empty.pack(side="left", padx=18, pady=28)
 
-    def _open_scrub(self) -> None:
-        if self._busy:
-            messagebox.showinfo(APP_TITLE, t("wait_busy"))
-            return
-        if not self.video_path or not self.video_path.is_file():
-            messagebox.showwarning(APP_TITLE, t("scrub_need_video"))
-            return
-        if self._temp_dir is None:
-            temp_dir = Path(tempfile.mkdtemp(prefix="darklyra_"))
-            self._temp_dirs.append(temp_dir)
-            self._temp_dir = temp_dir
-        try:
-            if self._scrub_win is not None and self._scrub_win.winfo_exists():
-                self._scrub_win.lift()
-                return
-        except Exception:
-            self._scrub_win = None
-
-        def on_add(path: Path, index: int, time_sec: float) -> None:
-            meta = ScoredFrame(
-                index=index,
-                time_sec=time_sec,
-                score=0.0,
-                sharpness=0.0,
-                brightness=128.0,
-                contrast=0.0,
-                colorfulness=0.0,
-                faces=0,
-            )
-            self._all_items.append((path, meta))
-            self._refilter_preview(animate=False)
-            self._selected.add(path)
-            self._refresh_card_styles()
-            self._update_sel_label()
-            self.status_label.configure(text=t("scrub_added", time=human_timecode(time_sec)))
-
-        try:
-            self._scrub_win = ScrubWindow(
-                self,
-                self.video_path,
-                temp_dir=self._temp_dir,
-                on_add=on_add,
-                duration_sec=self._last_duration,
-                fps=self._last_fps,
-            )
-        except Exception as exc:  # noqa: BLE001
-            messagebox.showerror(APP_TITLE, str(exc))
+    def _on_manual_capture(self, path: Path, index: int, time_sec: float) -> None:
+        meta = ScoredFrame(
+            index=index,
+            time_sec=time_sec,
+            score=0.0,
+            sharpness=0.0,
+            brightness=128.0,
+            contrast=0.0,
+            colorfulness=0.0,
+            faces=0,
+        )
+        # Replace existing manual/auto frame at same index if present
+        self._all_items = [(p, m) for p, m in self._all_items if not (m and m.index == index)]
+        self._all_items.append((path, meta))
+        self._set_tips_visible(False)
+        self._refilter_preview(animate=False)
+        self._selected.add(path)
+        self._refresh_card_styles()
+        self._update_sel_label()
+        self.status_label.configure(text=t("scrub_added", time=human_timecode(time_sec)))
 
     def _refilter_preview(self, animate: bool = False) -> None:
         items = list(self._all_items)
@@ -1745,12 +1886,13 @@ class DarklyraApp(ctk.CTk):
             items = filtered or items
 
         key = self.sort_var.get()
-        if key == "time":
-            items.sort(key=lambda it: (it[1].time_sec if it[1] else 0.0))
-        elif key == "faces":
+        if key == "faces":
             items.sort(key=lambda it: (it[1].faces if it[1] else 0), reverse=True)
-        else:
+        elif key == "score":
             items.sort(key=lambda it: (it[1].score if it[1] else 0.0), reverse=True)
+        else:
+            # Default: chronological
+            items.sort(key=lambda it: (it[1].time_sec if it[1] else 0.0))
 
         paths = [p for p, _ in items]
         self._result_meta = {p: m for p, m in items if m is not None}
@@ -1763,6 +1905,15 @@ class DarklyraApp(ctk.CTk):
             self._selected.add(path)
         self._refresh_card_styles()
         self._update_sel_label()
+
+    def _on_card_click(self, path: Path) -> None:
+        meta = self._result_meta.get(path)
+        if meta is not None:
+            try:
+                self.video_pane.seek_time(meta.time_sec)
+            except Exception:
+                pass
+        self._toggle_card(path)
 
     def _open_full(self, path: Path) -> None:
         try:
@@ -1788,7 +1939,7 @@ class DarklyraApp(ctk.CTk):
             )
 
     def _bind_card(self, widget: tk.Misc, path: Path) -> None:
-        widget.bind("<Button-1>", lambda _e, p=path: self._toggle_card(p))
+        widget.bind("<Button-1>", lambda _e, p=path: self._on_card_click(p))
         widget.bind("<Double-Button-1>", lambda _e, p=path: self._open_full(p))
         for child in widget.winfo_children():
             self._bind_card(child, path)
@@ -1803,34 +1954,26 @@ class DarklyraApp(ctk.CTk):
         self._selected = keep_selected
 
         if not paths:
-            ctk.CTkLabel(
-                self.preview_scroll, text=t("no_candidates"), font=self._f_body, text_color=C_MUTED
-            ).grid(row=0, column=0, pady=40)
+            self.preview_empty = ctk.CTkLabel(
+                self.preview_scroll, text=t("no_candidates"), font=self._f_small, text_color=C_MUTED
+            )
+            self.preview_empty.pack(side="left", padx=18, pady=28)
             self._update_sel_label()
             return
 
-        self._apply_preview_columns(self._preview_cols)
         for i, path in enumerate(paths):
-            row, col = divmod(i, self._preview_cols)
             card = ctk.CTkFrame(
                 self.preview_scroll,
-                corner_radius=14,
+                corner_radius=12,
                 border_width=1,
                 border_color=CARD_IDLE,
                 fg_color=C_PANEL_2,
                 cursor="hand2",
+                width=PREVIEW_SIZE[0] + 16,
+                height=PREVIEW_SIZE[1] + 36,
             )
-            if animate:
-                card.grid(row=row, column=col, padx=8, pady=8, sticky="nsew")
-                card.grid_remove()
-                self.after(
-                    35 * i,
-                    lambda c=card, r=row, co=col: c.grid(
-                        row=r, column=co, padx=8, pady=8, sticky="nsew"
-                    ),
-                )
-            else:
-                card.grid(row=row, column=col, padx=8, pady=8, sticky="nsew")
+            card.pack_propagate(False)
+            card.pack(side="left", padx=6, pady=4)
             self._card_widgets[path] = card
 
             try:
@@ -1838,20 +1981,20 @@ class DarklyraApp(ctk.CTk):
                 img.thumbnail(PREVIEW_SIZE, Image.Resampling.LANCZOS)
                 ctk_img = ctk.CTkImage(light_image=img, dark_image=img, size=img.size)
                 self._preview_refs.append(ctk_img)
-                ctk.CTkLabel(card, image=ctk_img, text="").pack(padx=10, pady=(10, 6))
+                ctk.CTkLabel(card, image=ctk_img, text="").pack(padx=6, pady=(6, 2))
             except OSError:
                 ctk.CTkLabel(card, text=t("preview_fail_card"), text_color=C_MUTED).pack(
-                    padx=8, pady=8
+                    padx=6, pady=8
                 )
 
             meta = self._result_meta.get(path)
             if meta is not None:
-                label = t("card_meta", score=meta.score, time=human_timecode(meta.time_sec))
+                label = human_timecode(meta.time_sec)
             else:
-                label = path.name
+                label = path.stem[:18]
             ctk.CTkLabel(
-                card, text=label, font=self._f_small, text_color=C_MUTED, wraplength=PREVIEW_SIZE[0]
-            ).pack(padx=8, pady=(0, 2))
+                card, text=label, font=self._f_small, text_color=C_MUTED
+            ).pack(padx=4, pady=(0, 4))
             self._bind_card(card, path)
 
         self._refresh_card_styles()

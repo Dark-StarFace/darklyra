@@ -13,10 +13,11 @@ ICONS = ROOT / "icons"
 
 def make_app_icon() -> None:
     src_candidates = [
-        Path(r"C:\Users\fikaf\.cursor\projects\d-Tools-from-Cursor-Sharp-Thumbnails\assets\app_icon_source.jpg"),
-        Path(r"C:\Users\fikaf\.cursor\projects\d-Tools-from-Cursor-Sharp-Thumbnails\assets\app_icon_source.png"),
         ROOT / "app_icon_source.jpg",
         ROOT / "app_icon_source.png",
+        ROOT / "darklyra_icon_source.jpg",
+        ROOT / "darklyra_icon_source.png",
+        Path(r"C:\Users\fikaf\.cursor\projects\d-Tools-from-Cursor-Darklyra\assets\darklyra_icon_source.jpg"),
     ]
     src = next((p for p in src_candidates if p.exists()), None)
     if src:
@@ -30,11 +31,13 @@ def make_app_icon() -> None:
     else:
         img = _fallback_icon(512)
 
-    # Always strip white canvas outside the rounded icon
-    from clean_icons import apply_squircle_mask, remove_corner_white
+    # Solid white plate inside the rounded square (not transparent bg)
+    from clean_icons import apply_squircle_mask
 
-    img = remove_corner_white(img, threshold=242)
-    img = apply_squircle_mask(img, radius_ratio=0.22)
+    plate = Image.new("RGBA", (512, 512), (255, 255, 255, 255))
+    plate.alpha_composite(img)
+    # Only corners outside the squircle stay transparent — fill stays opaque white
+    img = apply_squircle_mask(plate, radius_ratio=0.22)
 
     img.save(ROOT / "app_icon.png")
     sizes = [16, 24, 32, 48, 64, 128, 256]
@@ -44,37 +47,49 @@ def make_app_icon() -> None:
         format="ICO",
         sizes=[(s, s) for s in sizes],
     )
-    print("app_icon ok", src)
+    print("app_icon ok (white plate)", src)
 
 
 def _fallback_icon(size: int) -> Image.Image:
-    base = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    """Midnight navy + Lyra-inspired constellation (used if no source art)."""
     grad = Image.new("RGBA", (size, size))
     px = grad.load()
     for y in range(size):
-        t = y / max(size - 1, 1)
-        r = int(15 + (34 - 15) * t)
-        g = int(118 + (211 - 118) * t)
-        b = int(110 + (238 - 110) * t)
         for x in range(size):
-            px[x, y] = (r, g, b, 255)
-    mask = Image.new("L", (size, size), 0)
-    ImageDraw.Draw(mask).rounded_rectangle(
-        [0, 0, size - 1, size - 1], radius=size // 5, fill=255
-    )
-    out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    out.paste(grad, (0, 0), mask)
-    d = ImageDraw.Draw(out)
+            t = y / max(size - 1, 1)
+            cx = (x / max(size - 1, 1)) - 0.5
+            neb = max(0.0, 1.0 - (cx * cx * 3.2 + (t - 0.45) ** 2 * 2.4))
+            r = int(7 + 18 * t + 20 * neb)
+            g = int(11 + 40 * t + 90 * neb)
+            b = int(24 + 55 * t + 120 * neb)
+            px[x, y] = (min(255, r), min(255, g), min(255, b), 255)
+    d = ImageDraw.Draw(grad)
+    # star field
+    rng = [41, 97, 13, 73, 29, 61, 3, 89, 17, 53, 7, 101, 37, 67, 11, 83]
+    for i, seed in enumerate(rng):
+        x = (seed * 37 + i * 19) % size
+        y = (seed * 53 + i * 29) % size
+        rad = 1 + (seed % 3)
+        d.ellipse([x - rad, y - rad, x + rad, y + rad], fill=(232, 248, 255, 220))
+    # Lyra-ish diamond + Vega
     cx = cy = size // 2
-    for rad in (180, 140, 100, 60):
-        d.ellipse([cx - rad, cy - rad, cx + rad, cy + rad], outline=(255, 255, 255, 230), width=10)
-    for i in range(6):
-        a = math.radians(i * 60 - 15)
-        x2 = cx + int(math.cos(a) * 170)
-        y2 = cy + int(math.sin(a) * 170)
-        d.line([(cx, cy), (x2, y2)], fill=(255, 255, 255, 210), width=8)
-    d.ellipse([cx - 28, cy - 28, cx + 28, cy + 28], fill=(255, 255, 255, 255))
-    return out
+    pts = [
+        (cx, cy - int(size * 0.28)),
+        (cx + int(size * 0.22), cy - int(size * 0.05)),
+        (cx, cy + int(size * 0.30)),
+        (cx - int(size * 0.22), cy - int(size * 0.05)),
+    ]
+    cyan = (34, 211, 238, 255)
+    for a, b in zip(pts, pts[1:] + pts[:1]):
+        d.line([a, b], fill=cyan, width=max(3, size // 64))
+    d.line([pts[0], pts[2]], fill=cyan, width=max(2, size // 80))
+    d.line([pts[1], pts[3]], fill=cyan, width=max(2, size // 80))
+    for x, y in pts:
+        d.ellipse([x - 7, y - 7, x + 7, y + 7], fill=(248, 250, 252, 255))
+    # Vega burst
+    d.ellipse([cx - 14, cy - 14, cx + 14, cy + 14], fill=(255, 255, 255, 255))
+    d.ellipse([cx - 6, cy - 6, cx + 6, cy + 6], fill=cyan)
+    return grad
 
 
 def _parse_path_d(d: str) -> list[tuple[str, list[float]]]:
@@ -252,9 +267,9 @@ def main() -> None:
     make_app_icon()
     ICONS.mkdir(exist_ok=True)
     colors = {
-        "white": (248, 250, 252, 255),
-        "teal": (45, 212, 191, 255),
-        "muted": (148, 163, 184, 255),
+        "white": (255, 255, 255, 255),
+        "teal": (13, 148, 136, 255),   # friendly teal for light UI
+        "muted": (100, 116, 139, 255),
     }
     for svg in ICONS.glob("*.svg"):
         for name, color in colors.items():

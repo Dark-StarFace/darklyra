@@ -10,10 +10,12 @@ venv/
 # App local data
 .darklyra_data/
 
-# PyInstaller
+# PyInstaller / release artifacts
 build/
 dist/
+release/
 *.spec
+!Darklyra.spec
 
 # OS / editor
 .DS_Store

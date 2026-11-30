@@ -14,12 +14,16 @@ from export_ops import human_timecode
 from extract_sharp_thumbnails import extract_frame_at
 from i18n import t
 
-C_BG = "#0B1220"
-C_PANEL = "#121A2B"
-C_TEAL = "#0F766E"
-C_TEAL_HOVER = "#0D9488"
-C_TEXT = "#E2E8F0"
-C_MUTED = "#94A3B8"
+C_BG = "#F5F7FB"
+C_PANEL = "#FFFFFF"
+C_PANEL_2 = "#F0F4FA"
+C_BORDER = "#D8E0EC"
+C_TEAL = "#0D9488"
+C_TEAL_HOVER = "#14B8A6"
+C_TEAL_DEEP = "#0F766E"
+C_TEXT = "#1E293B"
+C_MUTED = "#64748B"
+C_STAR = "#FFFFFF"
 
 
 class ScrubWindow(ctk.CTkToplevel):
@@ -60,15 +64,15 @@ class ScrubWindow(ctk.CTkToplevel):
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(0, weight=1)
 
-        self.preview = ctk.CTkLabel(self, text="", fg_color=C_PANEL, corner_radius=0)
-        self.preview.grid(row=0, column=0, sticky="nsew")
+        self.preview = ctk.CTkLabel(self, text="", fg_color="#0B1220", corner_radius=12)
+        self.preview.grid(row=0, column=0, sticky="nsew", padx=12, pady=(12, 6))
 
-        bar = ctk.CTkFrame(self, fg_color=C_PANEL, corner_radius=0, height=96)
-        bar.grid(row=1, column=0, sticky="ew")
+        bar = ctk.CTkFrame(self, fg_color=C_PANEL, corner_radius=14, border_width=1, border_color=C_BORDER)
+        bar.grid(row=1, column=0, sticky="ew", padx=12, pady=(0, 12))
         bar.grid_columnconfigure(0, weight=1)
 
-        self.time_lbl = ctk.CTkLabel(bar, text="00:00.000", text_color=C_TEXT, font=ctk.CTkFont(size=14))
-        self.time_lbl.grid(row=0, column=0, sticky="w", padx=16, pady=(12, 4))
+        self.time_lbl = ctk.CTkLabel(bar, text="00:00.000", text_color=C_TEXT, font=ctk.CTkFont(size=13))
+        self.time_lbl.grid(row=0, column=0, sticky="w", padx=14, pady=(10, 2))
 
         self.slider = ctk.CTkSlider(
             bar,
@@ -79,26 +83,29 @@ class ScrubWindow(ctk.CTkToplevel):
             progress_color=C_TEAL,
             button_color=C_TEAL,
             button_hover_color=C_TEAL_HOVER,
+            fg_color=C_BORDER,
         )
         self.slider.set(0)
-        self.slider.grid(row=1, column=0, sticky="ew", padx=16, pady=4)
+        self.slider.grid(row=1, column=0, sticky="ew", padx=14, pady=4)
 
         btns = ctk.CTkFrame(bar, fg_color="transparent")
-        btns.grid(row=2, column=0, sticky="ew", padx=16, pady=(4, 12))
+        btns.grid(row=2, column=0, sticky="ew", padx=14, pady=(4, 10))
         ctk.CTkButton(
-            btns, text="◀", width=44, height=34, fg_color="#1E293B", hover_color="#334155",
-            command=lambda: self._nudge(-1),
+            btns, text="◀", width=40, height=30, fg_color=C_PANEL_2, hover_color=C_BORDER,
+            text_color=C_TEXT, corner_radius=999, command=lambda: self._nudge(-1),
         ).pack(side="left", padx=(0, 4))
         ctk.CTkButton(
-            btns, text="▶", width=44, height=34, fg_color="#1E293B", hover_color="#334155",
-            command=lambda: self._nudge(1),
-        ).pack(side="left", padx=(0, 12))
+            btns, text="▶", width=40, height=30, fg_color=C_PANEL_2, hover_color=C_BORDER,
+            text_color=C_TEXT, corner_radius=999, command=lambda: self._nudge(1),
+        ).pack(side="left", padx=(0, 10))
         self.add_btn = ctk.CTkButton(
             btns,
             text=t("scrub_add"),
-            height=34,
+            height=30,
             fg_color=C_TEAL,
             hover_color=C_TEAL_HOVER,
+            text_color=C_STAR,
+            corner_radius=999,
             command=self._add_frame,
         )
         self.add_btn.pack(side="left")
@@ -127,7 +134,6 @@ class ScrubWindow(ctk.CTkToplevel):
             return
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         im = Image.fromarray(rgb)
-        # Fit into preview area
         self.update_idletasks()
         max_w = max(320, self.preview.winfo_width() or 860)
         max_h = max(240, self.preview.winfo_height() or 480)
@@ -136,7 +142,6 @@ class ScrubWindow(ctk.CTkToplevel):
         self.preview.configure(image=self._tk_img, text="")
         tsec = index / self._fps
         self.time_lbl.configure(text=f"{human_timecode(tsec)}   ·   frame {index}")
-        # Keep slider in sync without re-entry storms
         try:
             if abs(float(self.slider.get()) - tsec) > (0.5 / max(self._fps, 1)):
                 self.slider.set(min(self._duration, tsec))

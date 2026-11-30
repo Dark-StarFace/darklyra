@@ -490,7 +490,8 @@ def run_extract(
     if not winners:
         raise RuntimeError("Tidak ada frame terpilih.")
 
-    winners_sorted = sorted(winners, key=lambda f: f.score, reverse=True)
+    # Chronological order so gallery / filenames follow timeline
+    winners_sorted = sorted(winners, key=lambda f: f.time_sec)
     report("export", 0, len(winners_sorted), "Menyimpan thumbnail…")
 
     cap = cv2.VideoCapture(str(video_path))
@@ -505,7 +506,7 @@ def run_extract(
             continue
         tc = format_timecode(w.time_sec)
         face_tag = f"_f{w.faces}" if w.faces else ""
-        name = f"{rank:02d}_score{w.score:.0f}{face_tag}_{tc}.{ext}"
+        name = f"{rank:02d}_{tc}_score{w.score:.0f}{face_tag}.{ext}"
         path = out_dir / name
         cv2.imwrite(str(path), frame, encode_params)
         saved_paths.append(path)

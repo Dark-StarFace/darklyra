@@ -26,11 +26,6 @@ _STRINGS: dict[str, dict[str, str]] = {
         "resize_hint": "Ukuran export",
         "timestamp_overlay": "Timestamp",
         "timestamp_hint": "Tulis waktu di gambar",
-        "adjust_title": "Adjust",
-        "adjust_hint": "Brightness / contrast / sharpen",
-        "brightness": "Brightness",
-        "contrast": "Contrast",
-        "sharpen": "Sharpen",
         "prefer_faces": "Prefer wajah",
         "prefer_faces_hint": "Utamakan frame berwajah",
         "exclude_dark": "Exclude gelap",
@@ -50,7 +45,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "sort_faces": "Wajah",
         "hide_dark": "Sembunyi gelap",
         "hide_blur": "Sembunyi blur",
-        "preview": "Preview",
+        "preview": "Hasil foto",
         "no_preview": "Belum ada preview.",
         "no_candidates": "Tidak ada kandidat.",
         "preview_fail_card": "(gagal preview)",
@@ -59,6 +54,19 @@ _STRINGS: dict[str, dict[str, str]] = {
         "scrub_add": "Tambah frame ini",
         "scrub_added": "Frame ditambah @ {time}",
         "scrub_need_video": "Pilih video dulu sebelum scrub.",
+        "video_preview": "Preview video",
+        "video_preview_hint": "Klik foto = loncat waktu, dobel-klik / Fullscreen",
+        "video_preview_empty": "Drop / pilih video untuk preview di sini.",
+        "video_open_fail": "Gagal membuka video.",
+        "capture_frame": "Ambil frame ini",
+        "capture_need_temp": "Siapkan temp dulu (jalankan scan atau pilih video).",
+        "settings_btn": "Settings",
+        "settings_panel_title": "Settings & export",
+        "settings_done": "Selesai",
+        "filmstrip": "Hasil (urut waktu)",
+        "filmstrip_empty": "Belum ada frame - cari terbaik atau ambil manual.",
+        "viewer_exit_fs": "Keluar",
+        "tip_bar": "Drop video, scrub / fullscreen, ambil frame atau cari terbaik, lalu simpan.",
         "ready": "Siap. Drop / Browse video.",
         "ready_new": "Siap untuk video baru. Drop / Browse.",
         "status_ready_named": "Siap: {name}",
@@ -70,6 +78,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "menu_exit": "Keluar",
         "menu_settings_folder": "Buka folder settings…",
         "menu_about": "About",
+        "menu_howto": "How to",
         "menu_updates": "Cek pembaruan…",
         "menu_github": "Buka GitHub",
         "menu_releases": "Releases / changelog",
@@ -78,11 +87,24 @@ _STRINGS: dict[str, dict[str, str]] = {
         "about_body": (
             "{title}  v{version}\n\n"
             "Ambil frame terbaik (sharpness + exposure + contrast + color),\n"
-            "crop preset, scrub manual, contact sheet, & export WebP.\n\n"
+            "crop preset, ambil frame manual, contact sheet, & export WebP.\n\n"
             "Open source · MIT License\n"
             "{url}\n\n"
             "© Dark-StarFace"
         ),
+        "howto_title": "Cara pakai Darklyra",
+        "howto_body": (
+            "1) Drop / Browse video di bilah atas.\n"
+            "2) Settings (opsional): kandidat, filter, crop, format.\n"
+            "3) Cari Frame Terbaik — hasil muncul sebagai filmstrip di bawah.\n"
+            "4) Klik foto → video loncat ke timestamp. Dobel-klik video = fullscreen.\n"
+            "5) Atau scrub + Ambil frame ini untuk foto manual.\n"
+            "6) Simpan pilihan… ke folder.\n\n"
+            "Tips: hasil diurutkan by waktu. Edit warna di app lain."
+        ),
+        "tip_1": "① Drop video — preview memenuhi layar.",
+        "tip_2": "② Scrub / fullscreen, atau cari frame terbaik.",
+        "tip_3": "③ Filmstrip di bawah · klik = loncat · simpan pilihan.",
         "lang_changed": "Bahasa diganti ke Indonesia.",
         "wait_busy": "Tunggu proses selesai dulu.",
         "need_video": "Drop / pilih file video dulu.",
@@ -147,11 +169,6 @@ _STRINGS: dict[str, dict[str, str]] = {
         "resize_hint": "Export size",
         "timestamp_overlay": "Timestamp",
         "timestamp_hint": "Burn timecode onto image",
-        "adjust_title": "Adjust",
-        "adjust_hint": "Brightness / contrast / sharpen",
-        "brightness": "Brightness",
-        "contrast": "Contrast",
-        "sharpen": "Sharpen",
         "prefer_faces": "Prefer faces",
         "prefer_faces_hint": "Boost frames with faces",
         "exclude_dark": "Exclude dark",
@@ -171,7 +188,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "sort_faces": "Faces",
         "hide_dark": "Hide dark",
         "hide_blur": "Hide blur",
-        "preview": "Preview",
+        "preview": "Photo results",
         "no_preview": "No preview yet.",
         "no_candidates": "No candidates.",
         "preview_fail_card": "(preview failed)",
@@ -180,6 +197,19 @@ _STRINGS: dict[str, dict[str, str]] = {
         "scrub_add": "Add this frame",
         "scrub_added": "Frame added @ {time}",
         "scrub_need_video": "Choose a video before scrubbing.",
+        "video_preview": "Video preview",
+        "video_preview_hint": "Click a photo = jump time, double-click / Fullscreen",
+        "video_preview_empty": "Drop / choose a video to preview here.",
+        "video_open_fail": "Could not open video.",
+        "capture_frame": "Capture this frame",
+        "capture_need_temp": "Temp not ready yet (run a scan or pick a video).",
+        "settings_btn": "Settings",
+        "settings_panel_title": "Settings & export",
+        "settings_done": "Done",
+        "filmstrip": "Results (by time)",
+        "filmstrip_empty": "No frames yet - find best or capture manually.",
+        "viewer_exit_fs": "Exit",
+        "tip_bar": "Drop video, scrub / fullscreen, capture or find best, then save.",
         "ready": "Ready. Drop / Browse a video.",
         "ready_new": "Ready for a new video. Drop / Browse.",
         "status_ready_named": "Ready: {name}",
@@ -191,6 +221,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "menu_exit": "Exit",
         "menu_settings_folder": "Open settings folder…",
         "menu_about": "About",
+        "menu_howto": "How to",
         "menu_updates": "Check for updates…",
         "menu_github": "Open GitHub",
         "menu_releases": "Releases / changelog",
@@ -199,11 +230,24 @@ _STRINGS: dict[str, dict[str, str]] = {
         "about_body": (
             "{title}  v{version}\n\n"
             "Pick the best frames (sharpness + exposure + contrast + color),\n"
-            "crop presets, manual scrub, contact sheets, and WebP export.\n\n"
+            "crop presets, manual capture, contact sheets, and WebP export.\n\n"
             "Open source · MIT License\n"
             "{url}\n\n"
             "© Dark-StarFace"
         ),
+        "howto_title": "How to use Darklyra",
+        "howto_body": (
+            "1) Drop / Browse a video in the top bar.\n"
+            "2) Settings (optional): candidates, filters, crop, format.\n"
+            "3) Find Best Frames — results appear as a filmstrip below.\n"
+            "4) Click a photo → video jumps to that time. Double-click video = fullscreen.\n"
+            "5) Or scrub + Capture this frame for a manual still.\n"
+            "6) Save selected… to a folder.\n\n"
+            "Tip: results are sorted by time. Edit color in another app."
+        ),
+        "tip_1": "① Drop a video — preview fills the screen.",
+        "tip_2": "② Scrub / fullscreen, or find best frames.",
+        "tip_3": "③ Filmstrip below · click = jump · save selected.",
         "lang_changed": "Language switched to English.",
         "wait_busy": "Please wait for the current job to finish.",
         "need_video": "Drop / choose a video file first.",
