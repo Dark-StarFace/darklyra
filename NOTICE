@@ -1,0 +1,16 @@
+Sharp Thumbnails
+Copyright (c) 2026 Dark-StarFace
+
+This product includes third-party software:
+
+- OpenCV (Apache License 2.0) — https://opencv.org
+- NumPy (BSD) — https://numpy.org
+- Pillow (HPND) — https://python-pillow.org
+- CustomTkinter (MIT) — https://github.com/TomSchimansky/CustomTkinter
+- windnd (MIT) — https://github.com/hiroi-sora/windnd
+- Lucide Icons (ISC) — https://lucide.dev
+- Manrope (SIL Open Font License 1.1) — https://github.com/sharanda/manrope
+- Inter (SIL Open Font License 1.1) — https://github.com/rsms/inter
+
+See each project's license for full terms.
+Bundled Windows builds may also include PyInstaller bootloader components.

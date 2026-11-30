@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.env
+
+# App local data
+.sharp_thumbnails_data/
+
+# PyInstaller
+build/
+dist/
+*.spec
+
+# OS / editor
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.lnk
+
+# Local test outputs
+*_thumbs/
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
