@@ -1,11 +1,11 @@
-# Sharp Thumbnails
+# Darklyra
 
-**Status: early development (`v0.1.0`) — not a final release.**  
+**Status: early development (`v0.3.0`) — not a final release.**  
 API, UI, and behavior may change.
 
-Repo: [github.com/Dark-StarFace/sharp-thumbnails](https://github.com/Dark-StarFace/sharp-thumbnails) _(create this repo on GitHub if the link 404s)_
+Repo: [github.com/Dark-StarFace/darklyra](https://github.com/Dark-StarFace/darklyra)
 
-Desktop tool that scans a video, scores frames by sharpness (Laplacian variance), and exports the best thumbnail candidates. Optional face boost, dark/blur filters, drag-and-drop, multi-select, and collage export.
+**Darklyra** picks the best stills from a video — multi-score ranking (sharpness, exposure, contrast, color), face boost, crop presets, scrub, contact sheets, and WebP export. Built with OpenCV + CustomTkinter.
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Status](https://img.shields.io/badge/status-wip-orange.svg)
@@ -13,11 +13,12 @@ Desktop tool that scans a video, scores frames by sharpness (Laplacian variance)
 
 ## Features
 
-- Auto-pick sharpest frames (not just fixed intervals)
-- Drag & drop video + Browse
+- Multi-score frame ranking (sharpness + exposure + contrast + colorfulness)
+- Drag & drop video + Browse + manual scrub
 - Prefer faces / exclude dark / exclude blur
-- Select favorites → copy or build a collage
-- Remembers your settings locally
+- Crop presets (16:9 / 1:1 / 9:16), resize, WebP/JPG/PNG
+- Timestamp overlay, contact sheet, brightness/contrast/sharpen
+- ID/EN language switch · remembers settings locally
 - Optional Windows `.exe` build
 
 ## Requirements
@@ -33,10 +34,10 @@ pip install -r requirements.txt
 
 ```bash
 # GUI
-python sharp_thumbnails_app.py
+python darklyra_app.py
 
 # or launcher
-Buka Sharp Thumbnails.bat
+Buka Darklyra.bat
 
 # CLI
 python extract_sharp_thumbnails.py "path\to\video.mp4" -n 10
@@ -48,13 +49,16 @@ python extract_sharp_thumbnails.py "path\to\video.mp4" -n 10
 pip install pyinstaller
 python assets\build_assets.py
 python -m PyInstaller --noconfirm --clean --windowed ^
-  --name "Sharp Thumbnails" --icon "assets\app_icon.ico" ^
-  --add-data "assets;assets" --collect-all customtkinter --collect-all windnd ^
-  --hidden-import extract_sharp_thumbnails --hidden-import cv2 ^
-  --hidden-import PIL --hidden-import PIL.Image sharp_thumbnails_app.py
+  --name "Darklyra" --icon "assets\app_icon.ico" ^
+  --add-data "assets;assets" --add-data "VERSION;." --add-data "LICENSE;." ^
+  --collect-all customtkinter --collect-all windnd ^
+  --hidden-import extract_sharp_thumbnails --hidden-import i18n ^
+  --hidden-import export_ops --hidden-import scrub_window ^
+  --hidden-import safe_windrop --hidden-import cv2 ^
+  --hidden-import PIL --hidden-import PIL.Image darklyra_app.py
 ```
 
-Output: `dist/Sharp Thumbnails/Sharp Thumbnails.exe`
+Output: `dist/Darklyra/Darklyra.exe`
 
 Prebuilt binaries (when published) will appear under **GitHub Releases** as pre-releases while we are below `v1.0.0`.
 
@@ -62,8 +66,11 @@ Prebuilt binaries (when published) will appear under **GitHub Releases** as pre-
 
 | Path | Role |
 |------|------|
-| `sharp_thumbnails_app.py` | Desktop UI |
+| `darklyra_app.py` | Desktop UI |
 | `extract_sharp_thumbnails.py` | Core scoring + CLI |
+| `i18n.py` | ID/EN UI strings |
+| `export_ops.py` | Crop / resize / adjust / WebP save |
+| `scrub_window.py` | Manual frame scrubber |
 | `assets/` | Icon, fonts, Lucide glyphs |
 | `VERSION` | Semver (`0.x` = unstable) |
 

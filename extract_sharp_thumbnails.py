@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Extract the sharpest thumbnail frames from a video.
 
-Scores sampled frames with Laplacian variance, optional face boost,
-dark/blur filters, diversity gap, then exports top-N stills.
+Scores sampled frames with multi-signal ranking (sharpness, exposure,
+contrast, colorfulness), optional face boost, dark/blur filters,
+diversity gap, then exports top-N stills.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from typing import Callable
 
 import cv2
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 # =============================================================================
 #  >>> CONFIG — EDIT DI SINI SAJA (kalau mau jalan tanpa ketik argumen) <<<
@@ -38,6 +39,11 @@ DEFAULT_EXCLUDE_DARK = True
 DEFAULT_EXCLUDE_BLUR = True
 DEFAULT_MIN_BRIGHTNESS = 40.0  # mean gray 0–255
 DEFAULT_FACE_BOOST = 0.45  # +45% score per face (max 3)
+# Multi-signal weights (normalized components sum ~1 before face boost)
+W_SHARP = 0.50
+W_EXPOSURE = 0.15
+W_CONTRAST = 0.20
+W_COLOR = 0.15
 
 # =============================================================================
 #  >>> JANGAN EDIT DARI SINI KE BAWAH <<<
@@ -50,9 +56,11 @@ ProgressCallback = Callable[[str, int, int, str], None]
 class ScoredFrame:
     index: int
     time_sec: float
-    score: float  # ranking score (sharpness × face boost)
+    score: float  # multi-signal ranking score
     sharpness: float = 0.0
     brightness: float = 0.0
+    contrast: float = 0.0
+    colorfulness: float = 0.0
     faces: int = 0
 
 
@@ -63,6 +71,9 @@ class ExtractResult:
     winners: list[ScoredFrame] = field(default_factory=list)
     scanned: int = 0
     filtered_out: int = 0
+    fps: float = 30.0
+    duration_sec: float = 0.0
+    video_path: Path | None = None
 
 
 _face_cascade: cv2.CascadeClassifier | None = None
@@ -97,6 +108,82 @@ def sharpness_from_gray(gray: np.ndarray) -> float:
 
 def brightness_from_gray(gray: np.ndarray) -> float:
     return float(np.mean(gray))
+
+
+def contrast_from_gray(gray: np.ndarray) -> float:
+    return float(np.std(gray))
+
+
+def colorfulness_bgr(bgr: np.ndarray) -> float:
+    """Hasler–Süsstrunk style colorfulness on a downscaled BGR frame."""
+    h, w = bgr.shape[:2]
+    if max(h, w) > 320:
+        scale = 320 / max(h, w)
+        bgr = cv2.resize(
+            bgr,
+            (max(1, int(w * scale)), max(1, int(h * scale))),
+            interpolation=cv2.INTER_AREA,
+        )
+    b, g, r = cv2.split(bgr.astype(np.float64))
+    rg = np.abs(r - g)
+    yb = np.abs(0.5 * (r + g) - b)
+    return float(
+        np.sqrt(rg.std() ** 2 + yb.std() ** 2)
+        + 0.3 * np.sqrt(rg.mean() ** 2 + yb.mean() ** 2)
+    )
+
+
+def exposure_score(brightness: float) -> float:
+    """1.0 near mid-gray (~128), falls off toward crushed blacks/whites."""
+    return max(0.0, 1.0 - abs(float(brightness) - 128.0) / 128.0)
+
+
+def _norm01(values: list[float]) -> list[float]:
+    if not values:
+        return []
+    arr = np.asarray(values, dtype=np.float64)
+    lo, hi = float(arr.min()), float(arr.max())
+    if hi - lo < 1e-9:
+        return [0.5] * len(values)
+    return [float((v - lo) / (hi - lo)) for v in arr]
+
+
+def finalize_scores(
+    candidates: list[ScoredFrame],
+    *,
+    prefer_faces: bool,
+    face_boost: float,
+) -> list[ScoredFrame]:
+    """Recompute ranking scores from normalized multi-signal metrics."""
+    if not candidates:
+        return []
+    sharp_n = _norm01([c.sharpness for c in candidates])
+    contrast_n = _norm01([c.contrast for c in candidates])
+    color_n = _norm01([c.colorfulness for c in candidates])
+    out: list[ScoredFrame] = []
+    for i, c in enumerate(candidates):
+        base = (
+            W_SHARP * sharp_n[i]
+            + W_EXPOSURE * exposure_score(c.brightness)
+            + W_CONTRAST * contrast_n[i]
+            + W_COLOR * color_n[i]
+        )
+        # Scale to a readable magnitude similar to old Laplacian scores
+        base *= max(c.sharpness, 1.0)
+        boost = 1.0 + face_boost * min(c.faces, 3) if prefer_faces else 1.0
+        out.append(
+            ScoredFrame(
+                index=c.index,
+                time_sec=c.time_sec,
+                score=base * boost,
+                sharpness=c.sharpness,
+                brightness=c.brightness,
+                contrast=c.contrast,
+                colorfulness=c.colorfulness,
+                faces=c.faces,
+            )
+        )
+    return out
 
 
 def count_faces(gray: np.ndarray) -> int:
@@ -149,6 +236,20 @@ def _is_placeholder(path: Path) -> bool:
     return "\\path\\ke\\" in text
 
 
+def _collage_font(size: int = 18) -> ImageFont.ImageFont | ImageFont.FreeTypeFont:
+    for path in (
+        Path(__file__).resolve().parent / "assets" / "fonts" / "Inter-Regular.ttf",
+        Path(r"C:\Windows\Fonts\segoeui.ttf"),
+        Path(r"C:\Windows\Fonts\arial.ttf"),
+    ):
+        if path.is_file():
+            try:
+                return ImageFont.truetype(str(path), size=size)
+            except OSError:
+                continue
+    return ImageFont.load_default()
+
+
 def make_collage(
     image_paths: list[Path],
     out_path: Path,
@@ -158,8 +259,10 @@ def make_collage(
     gap: int = 16,
     bg: tuple[int, int, int] = (11, 18, 32),
     jpg_quality: int = 92,
+    labels: list[str] | None = None,
+    label_bar: int = 28,
 ) -> Path:
-    """Gabung beberapa thumbnail jadi satu collage."""
+    """Gabung beberapa thumbnail jadi contact sheet (opsional label timestamp)."""
     paths = [Path(p) for p in image_paths if Path(p).is_file()]
     if not paths:
         raise ValueError("Tidak ada gambar untuk collage.")
@@ -169,6 +272,8 @@ def make_collage(
         cols = min(3, n) if n <= 3 else min(4, math.ceil(math.sqrt(n)))
     cols = max(1, cols)
     rows = math.ceil(n / cols)
+    use_labels = bool(labels) and any(labels)
+    bar = label_bar if use_labels else 0
 
     thumbs: list[Image.Image] = []
     max_h = 0
@@ -181,15 +286,21 @@ def make_collage(
         thumbs.append(im)
         max_h = max(max_h, nh)
 
+    cell_h = max_h + bar
     canvas_w = cols * thumb_width + (cols + 1) * gap
-    canvas_h = rows * max_h + (rows + 1) * gap
+    canvas_h = rows * cell_h + (rows + 1) * gap
     canvas = Image.new("RGB", (canvas_w, canvas_h), bg)
+    draw = ImageDraw.Draw(canvas)
+    font = _collage_font(max(14, thumb_width // 22))
 
     for i, im in enumerate(thumbs):
         r, c = divmod(i, cols)
         x = gap + c * (thumb_width + gap)
-        y = gap + r * (max_h + gap) + (max_h - im.height) // 2
+        y = gap + r * (cell_h + gap) + (max_h - im.height) // 2
         canvas.paste(im, (x, y))
+        if use_labels and i < len(labels) and labels[i]:
+            ly = gap + r * (cell_h + gap) + max_h + 4
+            draw.text((x + 4, ly), labels[i], fill=(226, 232, 240), font=font)
 
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -198,6 +309,44 @@ def make_collage(
     else:
         canvas.save(out_path)
     return out_path
+
+
+def extract_frame_at(
+    video: Path,
+    *,
+    time_sec: float | None = None,
+    frame_index: int | None = None,
+    out_path: Path,
+    jpg: bool = True,
+) -> tuple[Path, int, float]:
+    """Grab a single full-res frame; returns (path, index, time_sec)."""
+    video_path = Path(video).expanduser().resolve()
+    cap = cv2.VideoCapture(str(video_path))
+    if not cap.isOpened():
+        raise RuntimeError(f"Gagal membuka video: {video_path}")
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    if frame_index is None:
+        if time_sec is None:
+            cap.release()
+            raise ValueError("Butuh time_sec atau frame_index")
+        frame_index = int(round(float(time_sec) * fps))
+    frame_index = max(0, min(frame_index, max(0, total - 1)))
+    cap.set(cv2.CAP_PROP_POS_FRAMES, frame_index)
+    ok, frame = cap.read()
+    cap.release()
+    if not ok:
+        raise RuntimeError("Gagal baca frame.")
+    t = frame_index / fps
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    if jpg:
+        out_path = out_path.with_suffix(".jpg")
+        cv2.imwrite(str(out_path), frame, [int(cv2.IMWRITE_JPEG_QUALITY), 95])
+    else:
+        out_path = out_path.with_suffix(".png")
+        cv2.imwrite(str(out_path), frame)
+    return out_path, frame_index, t
 
 
 def run_extract(
@@ -288,27 +437,29 @@ def run_extract(
             gray = prepare_gray(frame, scale_width)
             sharp = sharpness_from_gray(gray)
             bright = brightness_from_gray(gray)
+            contrast = contrast_from_gray(gray)
+            color = colorfulness_bgr(frame)
             scanned += 1
 
             if exclude_dark and bright < min_brightness:
                 filtered_out += 1
             else:
                 faces = count_faces(gray) if prefer_faces else 0
-                boost = 1.0 + face_boost * min(faces, 3) if prefer_faces else 1.0
-                score = sharp * boost
                 t = idx / fps
                 candidates.append(
                     ScoredFrame(
                         index=idx,
                         time_sec=t,
-                        score=score,
+                        score=sharp,  # temporary; finalized after scan
                         sharpness=sharp,
                         brightness=bright,
+                        contrast=contrast,
+                        colorfulness=color,
                         faces=faces,
                     )
                 )
 
-            if scanned % 50 == 0 or scanned == approx_samples:
+            if scanned % 10 == 0 or scanned == approx_samples:
                 report(
                     "scan",
                     scanned,
@@ -330,6 +481,10 @@ def run_extract(
             "Tidak ada frame yang lolos filter. "
             "Coba matikan 'Exclude gelap/blur' atau longgarkan setting."
         )
+
+    candidates = finalize_scores(
+        candidates, prefer_faces=prefer_faces, face_boost=face_boost
+    )
 
     winners = pick_diverse(candidates, top, min_gap)
     if not winners:
@@ -374,6 +529,8 @@ def run_extract(
                     "rank_score",
                     "sharpness",
                     "brightness",
+                    "contrast",
+                    "colorfulness",
                     "faces",
                 ]
             )
@@ -385,10 +542,13 @@ def run_extract(
                         f"{c.score:.4f}",
                         f"{c.sharpness:.4f}",
                         f"{c.brightness:.2f}",
+                        f"{c.contrast:.2f}",
+                        f"{c.colorfulness:.2f}",
                         c.faces,
                     ]
                 )
 
+    duration = (total_frames / fps) if total_frames and fps else 0.0
     report(
         "done",
         len(saved_paths),
@@ -401,6 +561,9 @@ def run_extract(
         winners=winners_sorted,
         scanned=scanned,
         filtered_out=filtered_out,
+        fps=float(fps),
+        duration_sec=float(duration),
+        video_path=video_path,
     )
 
 

@@ -1,5 +1,5 @@
 ﻿# =============================================================================
-#  Buka Sharp Thumbnails (UI)
+#  Buka Darklyra (UI)
 # =============================================================================
 #  Cara pakai: klik kanan → Run with PowerShell
 #              atau double-click kalau ExecutionPolicy mengizinkan
@@ -7,7 +7,7 @@
 
 $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$App = Join-Path $ScriptDir "sharp_thumbnails_app.py"
+$App = Join-Path $ScriptDir "darklyra_app.py"
 
 if (-not (Test-Path -LiteralPath $App)) {
     Write-Error "App tidak ditemukan: $App"
@@ -21,7 +21,7 @@ if ($LASTEXITCODE -ne 0) {
     python -m pip install -r (Join-Path $ScriptDir "requirements.txt")
 }
 
-Write-Host "Membuka Sharp Thumbnails…"
+Write-Host "Membuka Darklyra…"
 Set-Location -LiteralPath $ScriptDir
 & python $App
 exit $LASTEXITCODE

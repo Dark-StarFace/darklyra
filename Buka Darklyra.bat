@@ -1,8 +1,8 @@
 @echo off
-title Sharp Thumbnails
+title Darklyra
 cd /d "%~dp0"
 
-set "EXE=%~dp0dist\Sharp Thumbnails\Sharp Thumbnails.exe"
+set "EXE=%~dp0dist\Darklyra\Darklyra.exe"
 
 if exist "%EXE%" (
   start "" "%EXE%"
@@ -16,5 +16,5 @@ if errorlevel 1 (
   python -m pip install -r "%~dp0requirements.txt"
 )
 
-python "%~dp0sharp_thumbnails_app.py"
+python "%~dp0darklyra_app.py"
 if errorlevel 1 pause

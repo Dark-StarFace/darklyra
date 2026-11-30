@@ -8,7 +8,7 @@ venv/
 .env
 
 # App local data
-.sharp_thumbnails_data/
+.darklyra_data/
 
 # PyInstaller
 build/

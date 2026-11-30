@@ -30,6 +30,12 @@ def make_app_icon() -> None:
     else:
         img = _fallback_icon(512)
 
+    # Always strip white canvas outside the rounded icon
+    from clean_icons import apply_squircle_mask, remove_corner_white
+
+    img = remove_corner_white(img, threshold=242)
+    img = apply_squircle_mask(img, radius_ratio=0.22)
+
     img.save(ROOT / "app_icon.png")
     sizes = [16, 24, 32, 48, 64, 128, 256]
     frames = [img.resize((s, s), Image.Resampling.LANCZOS) for s in sizes]
@@ -101,20 +107,21 @@ def _parse_path_d(d: str) -> list[tuple[str, list[float]]]:
 
 
 def raster_lucide_svg(svg_path: Path, out_png: Path, size: int = 64, color=(255, 255, 255, 255)) -> None:
-    """Rasterize simple Lucide stroke SVGs with Pillow (good enough for UI glyphs)."""
+    """Rasterize simple Lucide stroke SVGs with Pillow (transparent bg, supersampled)."""
     tree = ET.parse(svg_path)
     root = tree.getroot()
-    ns = {"s": "http://www.w3.org/2000/svg"}
-    # paths may be un-namespaced depending on file
     paths = root.findall(".//{http://www.w3.org/2000/svg}path") or root.findall(".//path")
     circles = root.findall(".//{http://www.w3.org/2000/svg}circle") or root.findall(".//circle")
     lines = root.findall(".//{http://www.w3.org/2000/svg}line") or root.findall(".//line")
     polylines = root.findall(".//{http://www.w3.org/2000/svg}polyline") or root.findall(".//polyline")
     rects = root.findall(".//{http://www.w3.org/2000/svg}rect") or root.findall(".//rect")
 
-    scale = size / 24.0
-    stroke = max(2, int(2 * scale))
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    # Supersample for smoother edges, then downscale with LANCZOS
+    ss = 4
+    big = size * ss
+    scale = big / 24.0
+    stroke = max(ss * 2, int(2 * scale))
+    img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
 
     def S(x: float, y: float) -> tuple[float, float]:
@@ -233,7 +240,11 @@ def raster_lucide_svg(svg_path: Path, out_png: Path, size: int = 64, color=(255,
                 draw.line([S(cx, cy), S(*start)], fill=color, width=stroke)
                 cx, cy = start
 
-    img.save(out_png)
+    img = img.resize((size, size), Image.Resampling.LANCZOS)
+    out_png = Path(out_png)
+    tmp = out_png.with_suffix(".tmp.png")
+    img.save(tmp)
+    tmp.replace(out_png)
     print("icon", out_png.name)
 
 
